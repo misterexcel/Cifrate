@@ -1,0 +1,104 @@
+import type {
+  AcceptInviteRequest,
+  AcceptInviteResponse,
+  InviteContactRequest,
+  InviteContactResponse,
+  InvitePreviewResponse,
+  RegisterDidRequest,
+  RegisterDidResponse,
+  TrustedContactDto,
+  UnlockRequest,
+  UnlockResponse,
+  UserProfileResponse
+} from "@cifrate/shared";
+import { getSessionToken } from "./session";
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:4000";
+
+async function requestJson<T>(
+  path: string,
+  init: RequestInit = {},
+  authenticated = false
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  if (authenticated) {
+    const token = getSessionToken();
+    if (!token) {
+      throw new Error("Sesión no iniciada");
+    }
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers
+  });
+
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Error HTTP ${res.status}`);
+  }
+
+  return data as T;
+}
+
+export const apiClient = {
+  registerDid(body: RegisterDidRequest): Promise<RegisterDidResponse> {
+    return requestJson<RegisterDidResponse>("/api/auth/register-did", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+  },
+
+  unlock(body: UnlockRequest): Promise<UnlockResponse> {
+    return requestJson<UnlockResponse>("/api/auth/unlock", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+  },
+
+  getProfile(): Promise<UserProfileResponse> {
+    return requestJson<UserProfileResponse>("/api/auth/me", {}, true);
+  },
+
+  listCircle(): Promise<{ contacts: TrustedContactDto[] }> {
+    return requestJson<{ contacts: TrustedContactDto[] }>("/api/circle", {}, true);
+  },
+
+  inviteContact(body: InviteContactRequest): Promise<InviteContactResponse> {
+    return requestJson<InviteContactResponse>(
+      "/api/circle/invite",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  revokeContact(contactId: string): Promise<{ revoked: boolean }> {
+    return requestJson<{ revoked: boolean }>(
+      `/api/circle/${encodeURIComponent(contactId)}`,
+      { method: "DELETE" },
+      true
+    );
+  },
+
+  previewInvite(token: string): Promise<InvitePreviewResponse> {
+    return requestJson<InvitePreviewResponse>(
+      `/api/circle/invite-preview?token=${encodeURIComponent(token)}`
+    );
+  },
+
+  acceptInvite(body: AcceptInviteRequest): Promise<AcceptInviteResponse> {
+    return requestJson<AcceptInviteResponse>("/api/circle/accept", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+  }
+};

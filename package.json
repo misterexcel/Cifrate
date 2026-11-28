@@ -11,8 +11,13 @@
     "db:generate": "npm run db:generate -w @cifrate/api",
     "db:migrate": "npm run db:migrate -w @cifrate/api",
     "build:shared": "npm run build -w @cifrate/shared",
+    "build:web": "npm run build -w @cifrate/web",
     "dev:api": "npm run dev -w @cifrate/api",
-    "dev": "npm run dev -w @cifrate/api",
-    "typecheck": "npm run typecheck -w @cifrate/shared && npm run typecheck -w @cifrate/api"
+    "dev:web": "npm run dev -w @cifrate/web",
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev:api\" \"npm run dev:web\"",
+    "typecheck": "npm run typecheck -w @cifrate/shared && npm run typecheck -w @cifrate/api && npm run typecheck -w @cifrate/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
   }
 }

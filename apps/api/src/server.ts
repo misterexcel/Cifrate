@@ -2,6 +2,8 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
+import { authRoutes } from "./routes/auth.js";
+import { circleRoutes } from "./routes/circle.js";
 import { healthRoutes } from "./routes/health.js";
 import { getT3Gateway } from "./t3/index.js";
 
@@ -15,11 +17,9 @@ async function bootstrap(): Promise<void> {
     credentials: true
   });
 
-  const t3Gateway = getT3Gateway();
-  await t3Gateway.init();
-  app.log.info({ t3Runtime: t3Gateway.getStatus() }, "T3Gateway inicializado");
-
   await app.register(healthRoutes);
+  await app.register(authRoutes);
+  await app.register(circleRoutes);
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "Cerrando servidor @cifrate/api");
@@ -32,6 +32,11 @@ async function bootstrap(): Promise<void> {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
+
+  const t3Gateway = getT3Gateway();
+  void t3Gateway.init().then(() => {
+    app.log.info({ t3Runtime: t3Gateway.getStatus() }, "T3Gateway inicializado");
+  });
 }
 
 bootstrap().catch(async (error) => {

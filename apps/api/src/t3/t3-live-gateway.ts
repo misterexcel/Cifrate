@@ -38,39 +38,63 @@ export class T3LiveGateway implements IT3Gateway {
   private tenantDid: string | undefined;
   private trustAnchorVerified = false;
   private ready = false;
+  private initStep = "idle";
+  private lastError: string | undefined;
 
   constructor(t3Env: Environment) {
     this.t3Env = t3Env;
   }
 
   async init(): Promise<void> {
-    setEnvironment(this.t3Env);
-    this.wasmComponent = await loadWasmComponent();
-    const trustAnchor = await resolveTrustAnchor(this.t3Env);
-    this.trustAnchorVerified = !("unsafe_trust_server" in trustAnchor);
+    try {
+      this.lastError = undefined;
+      setEnvironment(this.t3Env);
 
-    const privateKey = env.T3N_TENANT_PRIVATE_KEY.trim() || env.T3N_API_KEY.trim();
-    const address = eth_get_address(privateKey);
+      this.initStep = "loading_wasm";
+      console.log("[T3LiveGateway] Cargando componente WASM...");
+      this.wasmComponent = await loadWasmComponent();
 
-    this.client = new T3nClient({
-      wasmComponent: this.wasmComponent,
-      trustAnchor,
-      handlers: {
-        EthSign: metamask_sign(address, undefined, privateKey)
-      }
-    });
+      this.initStep = "resolving_trust_anchor";
+      console.log(`[T3LiveGateway] Resolviendo TrustAnchor (${this.t3Env})...`);
+      const trustAnchor = await resolveTrustAnchor(this.t3Env);
+      this.trustAnchorVerified = !("unsafe_trust_server" in trustAnchor);
 
-    await this.client.handshake();
-    const did = await this.client.authenticate(createEthAuthInput(address));
-    this.tenantDid = did.toString();
+      const rawKey = env.T3N_TENANT_PRIVATE_KEY.trim() || env.T3N_API_KEY.trim();
+      const privateKey = /^[0-9a-fA-F]{64}$/.test(rawKey) ? `0x${rawKey}` : rawKey;
+      const address = eth_get_address(privateKey);
 
-    this.tenantClient = new TenantClient({
-      environment: this.t3Env,
-      t3n: this.client,
-      tenantDid: this.tenantDid
-    });
+      this.initStep = "creating_client";
+      this.client = new T3nClient({
+        wasmComponent: this.wasmComponent,
+        trustAnchor,
+        handlers: {
+          EthSign: metamask_sign(address, undefined, privateKey)
+        }
+      });
 
-    this.ready = true;
+      this.initStep = "handshaking";
+      console.log("[T3LiveGateway] Ejecutando handshake TEE...");
+      await this.client.handshake();
+
+      this.initStep = "authenticating";
+      console.log("[T3LiveGateway] Autenticando identidad...");
+      const did = await this.client.authenticate(createEthAuthInput(address));
+      this.tenantDid = did.toString();
+
+      this.tenantClient = new TenantClient({
+        environment: this.t3Env,
+        t3n: this.client,
+        tenantDid: this.tenantDid
+      });
+
+      this.initStep = "ready";
+      this.ready = true;
+      console.log(`[T3LiveGateway] Conectado OK -> ${this.tenantDid}`);
+    } catch (err) {
+      this.ready = false;
+      this.lastError = err instanceof Error ? err.message : String(err);
+      console.error(`[T3LiveGateway] Falló en paso '${this.initStep}':`, err);
+    }
   }
 
   getStatus(): T3GatewayStatus {
@@ -80,7 +104,9 @@ export class T3LiveGateway implements IT3Gateway {
       wasmLoaded: this.wasmComponent !== null,
       trustAnchorVerified: this.trustAnchorVerified,
       ready: this.ready,
-      tenantDid: this.tenantDid
+      tenantDid: this.tenantDid,
+      initStep: this.initStep,
+      error: this.lastError
     };
   }
 
