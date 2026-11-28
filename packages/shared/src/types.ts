@@ -182,3 +182,36 @@ export interface CheckinJourneyResponse {
   status: JourneyStatus;
   message: string;
 }
+
+export interface SealEvidenceRequest {
+  evidenceType: EvidenceType;
+  mode: ExecutionMode;
+  ciphertextBase64: string;
+  ivBase64: string;
+  ciphertextHashSha256: string;
+}
+
+export interface EvidenceRecordDto {
+  id: string;
+  evidenceType: EvidenceType;
+  mode: ExecutionMode;
+  ciphertextHashSha256: string;
+  cipherAlgorithm: string;
+  t3MapKey: string;
+  merkleRoot: string | null;
+  t3Timestamp: string | null;
+  createdAt: string;
+}
+
+export interface T3MetricsResponse {
+  usersCount: number;
+  verifiedGuardiansCount: number;
+  uniqueDidsTotal: number;
+  sealedEvidencesCount: number;
+  policiesDelegatedCount: number;
+  invocationsCount: number;
+  totalTelemetryOps: number;
+  totalCreditsConsumed: number;
+  t3Runtime: T3GatewayStatus;
+  generatedAt: string;
+}

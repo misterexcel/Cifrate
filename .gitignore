@@ -11,3 +11,5 @@ contracts/*/target/
 *.log
 .DS_Store
 Thumbs.db
+apps/web/android/**/build/
+apps/web/android/.gradle/

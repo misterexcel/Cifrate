@@ -6,13 +6,16 @@ import { prisma } from "./lib/prisma.js";
 import { authRoutes } from "./routes/auth.js";
 import { circleRoutes } from "./routes/circle.js";
 import { emergencyRoutes } from "./routes/emergency.js";
+import { evidenceRoutes } from "./routes/evidence.js";
 import { healthRoutes } from "./routes/health.js";
 import { journeyRoutes } from "./routes/journeys.js";
+import { metricsRoutes } from "./routes/metrics.js";
 import { getT3Gateway } from "./t3/index.js";
 
 async function bootstrap(): Promise<void> {
   const app = Fastify({
-    logger: true
+    logger: true,
+    bodyLimit: 15 * 1024 * 1024
   });
 
   await app.register(cors, {
@@ -25,6 +28,8 @@ async function bootstrap(): Promise<void> {
   await app.register(circleRoutes);
   await app.register(emergencyRoutes);
   await app.register(journeyRoutes);
+  await app.register(evidenceRoutes);
+  await app.register(metricsRoutes);
 
   const stopWatchdog = startJourneyWatchdog(app.log);
 

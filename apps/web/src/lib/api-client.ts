@@ -7,6 +7,7 @@ import type {
   CheckinJourneyResponse,
   EmergencyEventDto,
   EmergencyOverviewResponse,
+  EvidenceRecordDto,
   InviteContactRequest,
   InviteContactResponse,
   InvitePreviewResponse,
@@ -14,7 +15,9 @@ import type {
   RegisterDidResponse,
   SafeJourneyDto,
   SavePolicyRequest,
+  SealEvidenceRequest,
   StartJourneyRequest,
+  T3MetricsResponse,
   TriggerEmergencyRequest,
   TrustedContactDto,
   UnlockRequest,
@@ -179,5 +182,28 @@ export const apiClient = {
       },
       true
     );
+  },
+
+  listEvidence(): Promise<{ evidences: EvidenceRecordDto[] }> {
+    return requestJson<{ evidences: EvidenceRecordDto[] }>(
+      "/api/evidence",
+      {},
+      true
+    );
+  },
+
+  sealEvidence(body: SealEvidenceRequest): Promise<EvidenceRecordDto> {
+    return requestJson<EvidenceRecordDto>(
+      "/api/evidence/seal",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  getT3Metrics(): Promise<T3MetricsResponse> {
+    return requestJson<T3MetricsResponse>("/api/metrics/t3");
   }
 };

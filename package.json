@@ -12,6 +12,7 @@
     "db:migrate": "npm run db:migrate -w @cifrate/api",
     "build:shared": "npm run build -w @cifrate/shared",
     "build:web": "npm run build -w @cifrate/web",
+    "build:apk-prep": "npm run build:shared && npm run build:web && npm run cap:sync -w @cifrate/web",
     "dev:api": "npm run dev -w @cifrate/api",
     "dev:web": "npm run dev -w @cifrate/web",
     "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev:api\" \"npm run dev:web\"",

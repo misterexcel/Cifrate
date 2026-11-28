@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  BarChart3,
   Camera,
   CheckCircle2,
   ChevronRight,
@@ -290,7 +291,10 @@ export default function VaultHomePage() {
             <ChevronRight className="h-4 w-4 text-slate-400" />
           </Link>
 
-          <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/50 p-4 opacity-70">
+          <Link
+            href="/vault/evidence"
+            className="flex items-center justify-between rounded-2xl border border-indigo-500/30 bg-slate-900 p-4 transition hover:border-indigo-400/60"
+          >
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-indigo-500/15 p-2.5 text-indigo-300">
                 <Camera className="h-5 w-5" />
@@ -300,11 +304,32 @@ export default function VaultHomePage() {
                   Bóveda Forense E2EE
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Disponible en Bloque 4 (Sello Merkle T3 Network)
+                  Audio y foto cifrados en RAM + sello Merkle TEE
                 </p>
               </div>
             </div>
-          </div>
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          </Link>
+
+          <Link
+            href="/vault/impact"
+            className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900 p-4 transition hover:border-sky-400/60"
+          >
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-sky-500/15 p-2.5 text-sky-300">
+                <BarChart3 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  Impacto & Tracción T3
+                </h2>
+                <p className="text-xs text-slate-400">
+                  DIDs únicos, invocaciones y créditos verificables
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          </Link>
         </section>
 
         <ChileHelplinesCard />
