@@ -6,6 +6,8 @@ out/
 .env.local
 .env.*.local
 .evidence_blobs/
+contracts/z-tenant-flight/
+contracts/*/target/
 *.log
 .DS_Store
 Thumbs.db

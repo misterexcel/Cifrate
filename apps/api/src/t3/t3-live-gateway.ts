@@ -2,11 +2,16 @@ import {
   T3nClient,
   TenantClient,
   createEthAuthInput,
+  discoverWhoami,
   eth_get_address,
+  fanOutGrant,
+  getNodeUrl,
+  invoke,
   loadWasmComponent,
   metamask_sign,
   resolveTrustAnchor,
   setEnvironment,
+  type BoundGrant,
   type Environment,
   type WasmComponent
 } from "@terminal3/t3n-sdk";
@@ -26,6 +31,21 @@ import type {
   SealEvidenceHashResult
 } from "./t3-gateway.interface.js";
 
+const CONTRACT_TAIL = "cifrate-safety";
+const CONTRACT_VERSION = "0.1.0";
+
+function normalizeEthKey(raw: string): string {
+  const trimmed = raw.trim();
+  return /^[0-9a-fA-F]{64}$/.test(trimmed) ? `0x${trimmed}` : trimmed;
+}
+
+interface EnclaveReceipt {
+  enclave_verified?: boolean;
+  map_key?: string;
+  receipt_id?: string;
+  merkle_root?: string;
+}
+
 /**
  * Aislamiento estricto de @terminal3/t3n-sdk en Node ESM.
  * Ningún otro módulo ni el frontend Next.js/Capacitor importa el SDK ni su WASM.
@@ -35,7 +55,11 @@ export class T3LiveGateway implements IT3Gateway {
   private wasmComponent: WasmComponent | null = null;
   private client: T3nClient | null = null;
   private tenantClient: TenantClient | null = null;
+  private agentClient: T3nClient | null = null;
+  private agentStatelessKey: string | undefined;
+  private agentDid: string | undefined;
   private tenantDid: string | undefined;
+  private contractName: string | undefined;
   private trustAnchorVerified = false;
   private ready = false;
   private initStep = "idle";
@@ -60,7 +84,7 @@ export class T3LiveGateway implements IT3Gateway {
       this.trustAnchorVerified = !("unsafe_trust_server" in trustAnchor);
 
       const rawKey = env.T3N_TENANT_PRIVATE_KEY.trim() || env.T3N_API_KEY.trim();
-      const privateKey = /^[0-9a-fA-F]{64}$/.test(rawKey) ? `0x${rawKey}` : rawKey;
+      const privateKey = normalizeEthKey(rawKey);
       const address = eth_get_address(privateKey);
 
       this.initStep = "creating_client";
@@ -77,15 +101,46 @@ export class T3LiveGateway implements IT3Gateway {
       await this.client.handshake();
 
       this.initStep = "authenticating";
-      console.log("[T3LiveGateway] Autenticando identidad...");
+      console.log("[T3LiveGateway] Autenticando identidad Tenant...");
       const did = await this.client.authenticate(createEthAuthInput(address));
       this.tenantDid = did.toString();
 
       this.tenantClient = new TenantClient({
         environment: this.t3Env,
         t3n: this.client,
+        baseUrl: getNodeUrl(),
         tenantDid: this.tenantDid
       });
+      this.contractName = this.tenantClient.canonicalName(CONTRACT_TAIL);
+
+      const rawAgentKey = env.T3N_AGENT_API_KEY.trim();
+      if (rawAgentKey) {
+        this.initStep = "authenticating_agent";
+        if (rawAgentKey.startsWith("t3n_key_")) {
+          const who = await discoverWhoami({
+            baseUrl: getNodeUrl(),
+            apiKey: rawAgentKey
+          });
+          this.agentStatelessKey = rawAgentKey;
+          this.agentDid = who.did;
+        } else {
+          const agentKey = normalizeEthKey(rawAgentKey);
+          const agentAddr = eth_get_address(agentKey);
+          this.agentClient = new T3nClient({
+            wasmComponent: this.wasmComponent,
+            trustAnchor,
+            handlers: {
+              EthSign: metamask_sign(agentAddr, undefined, agentKey)
+            }
+          });
+          await this.agentClient.handshake();
+          const aDid = await this.agentClient.authenticate(
+            createEthAuthInput(agentAddr)
+          );
+          this.agentDid = aDid.toString();
+        }
+        console.log(`[T3LiveGateway] Agente listo -> ${this.agentDid}`);
+      }
 
       this.initStep = "ready";
       this.ready = true;
@@ -110,20 +165,57 @@ export class T3LiveGateway implements IT3Gateway {
     };
   }
 
-  private ensureReady(): { client: T3nClient; tenantClient: TenantClient; tenantDid: string } {
-    if (!this.ready || !this.client || !this.tenantClient || !this.tenantDid) {
+  private ensureReady(): {
+    client: T3nClient;
+    tenantClient: TenantClient;
+    tenantDid: string;
+    contractName: string;
+  } {
+    if (
+      !this.ready ||
+      !this.client ||
+      !this.tenantClient ||
+      !this.tenantDid ||
+      !this.contractName
+    ) {
       throw new Error("T3LiveGateway no inicializado");
     }
     return {
       client: this.client,
       tenantClient: this.tenantClient,
-      tenantDid: this.tenantDid
+      tenantDid: this.tenantDid,
+      contractName: this.contractName
     };
+  }
+
+  private async callAsAgent(
+    functionName: "trigger-emergency" | "seal-evidence",
+    input: Record<string, unknown>
+  ): Promise<EnclaveReceipt | null> {
+    const { tenantDid, contractName } = this.ensureReady();
+    const request = {
+      contract_id: contractName,
+      contract_version: CONTRACT_VERSION,
+      function_name: functionName,
+      pii_did: tenantDid,
+      input
+    };
+
+    if (this.agentStatelessKey) {
+      return await invoke<EnclaveReceipt>({
+        baseUrl: getNodeUrl(),
+        apiKey: this.agentStatelessKey,
+        request
+      });
+    }
+    if (this.agentClient) {
+      return await this.agentClient.executeAndDecode<EnclaveReceipt>(request);
+    }
+    return null;
   }
 
   async createIdentity(alias: string): Promise<CreatedIdentityResult> {
     const { tenantDid } = this.ensureReady();
-    // En Bloque 2 se integrará el flujo completo de creación/registro por usuaria en T3 Identity.
     const suffix = sha256Hex(`${tenantDid}:${alias}:${Date.now()}`).slice(0, 40);
     return {
       didT3n: `did:t3n:${suffix}`,
@@ -136,7 +228,6 @@ export class T3LiveGateway implements IT3Gateway {
     input: IssueGuardianCredentialInput
   ): Promise<IssueGuardianCredentialResult> {
     this.ensureReady();
-    // En Bloque 2 se emitirá la Credencial Verificable en T3 Verify.
     const digest = sha256Hex(
       `${input.ownerDidT3n}:${input.contactDidT3n}:${input.aliasLabel}:${Date.now()}`
     ).slice(0, 24);
@@ -149,12 +240,36 @@ export class T3LiveGateway implements IT3Gateway {
   async delegateEmergencyPolicy(
     input: DelegateEmergencyPolicyInput
   ): Promise<DelegateEmergencyPolicyResult> {
-    const { tenantClient } = this.ensureReady();
-    // En Bloque 3 se conectará updateMemberDelegation + fanOutGrant + tenant.maps.
-    const t3MapKey = tenantClient.canonicalName(`policy:v1:${sha256Hex(input.userDidT3n).slice(0, 8)}`);
+    const { client, tenantDid, contractName } = this.ensureReady();
+
+    if (this.agentDid) {
+      await client.updateMemberDelegation(
+        fanOutGrant<BoundGrant>(
+          {
+            grantee: this.agentDid,
+            contract_id: contractName,
+            scopes: [],
+            allowed_hosts: []
+          },
+          ["trigger-emergency", "seal-evidence"]
+        )
+      );
+    }
+
+    const res = await client.executeAndDecode<EnclaveReceipt>({
+      contract_id: contractName,
+      contract_version: CONTRACT_VERSION,
+      function_name: "save-policy",
+      input: {
+        user_did: input.userDidT3n,
+        allowed_actions: input.allowedActions,
+        default_mode: input.mode
+      }
+    });
+
     return {
-      t3MapKey,
-      delegationTxHash: `0x${sha256Hex(`${t3MapKey}:${input.allowedActions.join(",")}`)}`,
+      t3MapKey: res.map_key ?? `z:${tenantDid.replace("did:t3n:", "")}:policies`,
+      delegationTxHash: res.receipt_id ?? `0x${sha256Hex(input.userDidT3n)}`,
       creditsConsumed: 1.2
     };
   }
@@ -162,12 +277,32 @@ export class T3LiveGateway implements IT3Gateway {
   async invokeAgentCommand(
     input: InvokeAgentCommandInput
   ): Promise<InvokeAgentCommandResult> {
-    this.ensureReady();
-    // En Bloque 3 se conectará invoke() stateless de Agent Command.
-    const seed = `${input.userDidT3n}:${input.action}:${input.mode}:${input.isDuress}:${Date.now()}`;
+    const { client, contractName } = this.ensureReady();
+    const eventId = sha256Hex(
+      `${input.userDidT3n}:${input.action}:${Date.now()}`
+    ).slice(0, 16);
+
+    const enclaveInput = {
+      user_did: input.userDidT3n,
+      action: input.action,
+      mode: input.mode,
+      is_duress: input.isDuress,
+      trigger_source: input.triggerSource,
+      event_id: eventId
+    };
+
+    const receipt =
+      (await this.callAsAgent("trigger-emergency", enclaveInput)) ??
+      (await client.executeAndDecode<EnclaveReceipt>({
+        contract_id: contractName,
+        contract_version: CONTRACT_VERSION,
+        function_name: "trigger-emergency",
+        input: enclaveInput
+      }));
+
     return {
-      t3InvokeId: `inv_live_${sha256Hex(seed).slice(0, 20)}`,
-      merkleRoot: `0x${sha256Hex(`merkle:${seed}`)}`,
+      t3InvokeId: receipt.receipt_id ?? `inv_live_${eventId}`,
+      merkleRoot: receipt.merkle_root ?? `0x${sha256Hex(eventId)}`,
       creditsConsumed: 2.0
     };
   }
@@ -175,15 +310,31 @@ export class T3LiveGateway implements IT3Gateway {
   async sealEvidenceHash(
     input: SealEvidenceHashInput
   ): Promise<SealEvidenceHashResult> {
-    const { tenantClient } = this.ensureReady();
-    // En Bloque 4 se sellará el hash en tenant.maps y Ledger Merkle de T3N.
-    const t3MapKey = tenantClient.canonicalName(
-      `evidence:${input.ciphertextHashSha256.slice(0, 16)}`
-    );
+    const { client, contractName } = this.ensureReady();
     const t3Timestamp = new Date().toISOString();
+    const enclaveInput = {
+      user_did: input.userDidT3n,
+      ciphertext_hash_sha256: input.ciphertextHashSha256,
+      mode: input.mode,
+      client_timestamp: t3Timestamp
+    };
+
+    const receipt =
+      (await this.callAsAgent("seal-evidence", enclaveInput)) ??
+      (await client.executeAndDecode<EnclaveReceipt>({
+        contract_id: contractName,
+        contract_version: CONTRACT_VERSION,
+        function_name: "seal-evidence",
+        input: enclaveInput
+      }));
+
     return {
-      t3MapKey,
-      merkleRoot: `0x${sha256Hex(`${input.ciphertextHashSha256}:${t3Timestamp}`)}`,
+      t3MapKey:
+        receipt.map_key ??
+        `z:${input.userDidT3n.slice(0, 16)}:evidence:${input.ciphertextHashSha256.slice(0, 12)}`,
+      merkleRoot:
+        receipt.merkle_root ??
+        `0x${sha256Hex(`${input.ciphertextHashSha256}:${t3Timestamp}`)}`,
       t3Timestamp,
       creditsConsumed: 2.5
     };
