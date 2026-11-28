@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ExecutionMode {
+  REAL
+  SIMULATION
+}
+
+enum ContactStatus {
+  INVITED
+  VERIFIED
+  REVOKED
+}
+
+enum JourneyStatus {
+  ACTIVE
+  COMPLETED_SAFE
+  ESCALATED_TIMEOUT
+  ESCALATED_DURESS
+  CANCELLED
+}
+
+enum EmergencyStatus {
+  TRIGGERED
+  DISPATCHED
+  RESOLVED
+}
+
+enum EvidenceType {
+  AUDIO
+  IMAGE
+  DOCUMENT
+}
+
+model User {
+  id               String           @id @default(cuid())
+  didT3n           String           @unique
+  tenantIdHex      String
+  aliasPublic      String           @default("Usuaria")
+  normalPinHash    String           // Hash scrypt (nunca PIN en claro)
+  duressPinHash    String           // Hash scrypt para PIN de coacción (nunca en claro)
+  camouflagePreset String           @default("CLIMA_SANTIAGO")
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  contacts      TrustedContact[]
+  policies      AgentPolicy[]
+  journeys      SafeJourney[]
+  emergencies   EmergencyEvent[]
+  evidences     EvidenceRecord[]
+  telemetryLogs T3TelemetryLog[]
+}
+
+model TrustedContact {
+  id              String        @id @default(cuid())
+  ownerId         String
+  owner           User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  inviteTokenHash String        @unique
+  inviteExpiresAt DateTime
+  contactDidT3n   String?
+  aliasLabel      String
+  vcReceiptId     String?
+  status          ContactStatus @default(INVITED)
+  createdAt       DateTime      @default(now())
+  verifiedAt      DateTime?
+
+  @@index([ownerId, status])
+}
+
+model AgentPolicy {
+  id               String        @id @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  t3MapKey         String
+  delegationTxHash String?
+  allowedActions   String[]
+  defaultMode      ExecutionMode @default(SIMULATION)
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+
+  @@index([userId, isActive])
+}
+
+model SafeJourney {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  durationMinutes Int
+  mode            ExecutionMode @default(REAL)
+  status          JourneyStatus @default(ACTIVE)
+  startedAt       DateTime      @default(now())
+  expiresAt       DateTime
+  closedAt        DateTime?
+  t3ReceiptId     String?
+
+  @@index([status, expiresAt])
+  @@index([userId, startedAt])
+}
+
+model EmergencyEvent {
+  id            String          @id @default(cuid())
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode          ExecutionMode
+  isDuress      Boolean         @default(false)
+  triggerSource String
+  status        EmergencyStatus @default(TRIGGERED)
+  t3InvokeId    String?
+  merkleRoot    String?
+  createdAt     DateTime        @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model EvidenceRecord {
+  id                   String        @id @default(cuid())
+  userId               String
+  user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evidenceType         EvidenceType
+  mode                 ExecutionMode @default(REAL)
+  ciphertextHashSha256 String
+  cipherAlgorithm      String        @default("AES-256-GCM")
+  storageObjectKey     String
+  t3MapKey             String
+  merkleRoot           String?
+  t3Timestamp          DateTime?
+  createdAt            DateTime      @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model T3TelemetryLog {
+  id              String        @id @default(cuid())
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  operation       String
+  mode            ExecutionMode
+  creditsConsumed Float         @default(0)
+  t3ReferenceId   String?
+  createdAt       DateTime      @default(now())
+
+  @@index([operation, createdAt])
+}

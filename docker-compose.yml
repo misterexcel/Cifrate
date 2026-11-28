@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cifrate-postgres
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: cifrate
+      POSTGRES_PASSWORD: cifrate_dev
+      POSTGRES_DB: cifrate_db
+    volumes:
+      - cifrate_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cifrate -d cifrate_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cifrate_pgdata:
