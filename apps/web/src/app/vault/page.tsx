@@ -1,16 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Camera,
+  CheckCircle2,
   ChevronRight,
   Compass,
+  FileCheck2,
   ShieldCheck,
   Users
 } from "lucide-react";
-import type { UserProfileResponse } from "@cifrate/shared";
+import type {
+  EmergencyEventDto,
+  EmergencyOverviewResponse,
+  ExecutionMode,
+  UserProfileResponse
+} from "@cifrate/shared";
 import { ChileHelplinesCard } from "@/components/ChileHelplinesCard";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { apiClient } from "@/lib/api-client";
@@ -19,18 +27,88 @@ import { clearEphemeralSession } from "@/lib/session";
 export default function VaultHomePage() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
+  const [overview, setOverview] = useState<EmergencyOverviewResponse | null>(
+    null
+  );
+  const [mode, setMode] = useState<ExecutionMode>("SIMULATION");
+  const [lastReceipt, setLastReceipt] = useState<EmergencyEventDto | null>(null);
+  const [busyAction, setBusyAction] = useState<"policy" | "trigger" | null>(
+    null
+  );
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    apiClient
-      .getProfile()
-      .then(setProfile)
-      .catch((err) => {
-        clearEphemeralSession();
-        setError(err instanceof Error ? err.message : "Sesión expirada");
-        router.replace("/");
-      });
+  const loadData = useCallback(async () => {
+    try {
+      const [me, em] = await Promise.all([
+        apiClient.getProfile(),
+        apiClient.getEmergencyOverview()
+      ]);
+      setProfile(me);
+      setOverview(em);
+      if (em.activePolicy) {
+        setMode(em.activePolicy.defaultMode);
+      }
+      if (em.recentEvents[0]) {
+        setLastReceipt(em.recentEvents[0]);
+      }
+    } catch (err) {
+      clearEphemeralSession();
+      setError(err instanceof Error ? err.message : "Sesión expirada");
+      router.replace("/");
+    }
   }, [router]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  async function handleSavePolicy() {
+    setError(null);
+    setStatusMessage(null);
+    setBusyAction("policy");
+    try {
+      await apiClient.saveEmergencyPolicy({
+        allowedActions: ["notify_circle", "seal_evidence"],
+        defaultMode: mode
+      });
+      setStatusMessage(
+        `Política firmada y delegada en enclave TEE (modo por defecto: ${mode}).`
+      );
+      await loadData();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo firmar la política"
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleTriggerEmergency() {
+    setError(null);
+    setStatusMessage(null);
+    setBusyAction("trigger");
+    try {
+      const ev = await apiClient.triggerEmergency({
+        mode,
+        action: mode === "SIMULATION" ? "simulation_drill" : "notify_circle"
+      });
+      setLastReceipt(ev);
+      setStatusMessage(
+        mode === "SIMULATION"
+          ? "Simulacro ejecutado en enclave TEE (no se enviaron alertas reales)."
+          : `Emergencia REAL activada en enclave TEE (${ev.notifiedGuardiansCount ?? 0} guardianas verificadas en alcance).`
+      );
+      await loadData();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error ejecutando Agent Command"
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -40,6 +118,13 @@ export default function VaultHomePage() {
         {error && (
           <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-xs text-rose-200">
             {error}
+          </div>
+        )}
+
+        {statusMessage && (
+          <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 text-xs text-emerald-200">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{statusMessage}</span>
           </div>
         )}
 
@@ -66,7 +151,123 @@ export default function VaultHomePage() {
           </div>
         </section>
 
+        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-white">
+                Agente de Emergencia (TEE)
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                Ejecuta políticas verificadas en enclave Terminal 3
+              </p>
+            </div>
+
+            <div className="inline-flex rounded-xl bg-slate-950 p-1 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setMode("SIMULATION")}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  mode === "SIMULATION"
+                    ? "bg-sky-600 text-white"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                SIMULATION
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("REAL")}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  mode === "REAL"
+                    ? "bg-rose-600 text-white"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                REAL
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleTriggerEmergency()}
+            className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-white shadow-lg transition active:scale-[0.99] disabled:opacity-50 ${
+              mode === "REAL"
+                ? "bg-rose-600 hover:bg-rose-500"
+                : "bg-sky-600 hover:bg-sky-500"
+            }`}
+          >
+            <AlertTriangle className="h-4 w-4" />
+            {busyAction === "trigger"
+              ? "Ejecutando en enclave TEE..."
+              : mode === "SIMULATION"
+                ? "Ejecutar Simulacro Seguro en TEE"
+                : "Activar Emergencia REAL"}
+          </button>
+
+          <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-3">
+            <span className="text-[11px] text-slate-400">
+              {overview?.activePolicy
+                ? "Política delegada activa en TEE"
+                : "Sin política firmada aún"}
+            </span>
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void handleSavePolicy()}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+            >
+              <FileCheck2 className="h-3.5 w-3.5 text-teal-400" />
+              {busyAction === "policy"
+                ? "Firmando..."
+                : overview?.activePolicy
+                  ? "Actualizar Política"
+                  : "Firmar Política TEE"}
+            </button>
+          </div>
+
+          {lastReceipt && (
+            <div className="space-y-1 rounded-xl border border-slate-800 bg-slate-950 p-3 text-[11px]">
+              <div className="flex items-center justify-between text-slate-400">
+                <span>Último recibo TEE ({lastReceipt.mode})</span>
+                <span>{lastReceipt.triggerSource}</span>
+              </div>
+              {lastReceipt.t3InvokeId && (
+                <p className="truncate font-mono text-teal-300">
+                  Invoke: {lastReceipt.t3InvokeId}
+                </p>
+              )}
+              {lastReceipt.merkleRoot && (
+                <p className="truncate font-mono text-sky-300">
+                  Merkle: {lastReceipt.merkleRoot}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
         <section className="space-y-2.5">
+          <Link
+            href="/vault/journey"
+            className="flex items-center justify-between rounded-2xl border border-amber-500/30 bg-slate-900 p-4 transition hover:border-amber-400/60"
+          >
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-amber-500/15 p-2.5 text-amber-300">
+                <Compass className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  Acompáñame (Trayecto Seguro)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Temporizador 15/30/60 min con escalamiento automático
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          </Link>
+
           <Link
             href="/vault/circle"
             className="flex items-center justify-between rounded-2xl border border-teal-500/30 bg-slate-900 p-4 transition hover:border-teal-400/60"
@@ -88,22 +289,6 @@ export default function VaultHomePage() {
             </div>
             <ChevronRight className="h-4 w-4 text-slate-400" />
           </Link>
-
-          <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/50 p-4 opacity-70">
-            <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-amber-500/15 p-2.5 text-amber-300">
-                <Compass className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-white">
-                  Acompáñame & Agente TEE
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Disponible en Bloque 3 (SIMULATION / REAL / DURESS)
-                </p>
-              </div>
-            </div>
-          </div>
 
           <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/50 p-4 opacity-70">
             <div className="flex items-center gap-3">

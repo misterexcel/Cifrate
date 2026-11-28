@@ -115,3 +115,70 @@ export interface AcceptInviteResponse {
   aliasLabel: string;
   status: ContactStatus;
 }
+
+export interface AgentPolicyDto {
+  id: string;
+  t3MapKey: string;
+  delegationTxHash: string | null;
+  allowedActions: string[];
+  defaultMode: ExecutionMode;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface SavePolicyRequest {
+  allowedActions: string[];
+  defaultMode: ExecutionMode;
+}
+
+export interface TriggerEmergencyRequest {
+  mode: ExecutionMode;
+  action?: string;
+}
+
+export interface EmergencyEventDto {
+  id: string;
+  mode: ExecutionMode;
+  triggerSource: string;
+  status: EmergencyStatus;
+  t3InvokeId: string | null;
+  merkleRoot: string | null;
+  notifiedGuardiansCount?: number;
+  createdAt: string;
+}
+
+export interface EmergencyOverviewResponse {
+  activePolicy: AgentPolicyDto | null;
+  recentEvents: EmergencyEventDto[];
+  verifiedGuardiansCount: number;
+}
+
+export interface StartJourneyRequest {
+  durationMinutes: 15 | 30 | 60;
+  mode: ExecutionMode;
+}
+
+export interface CheckinJourneyRequest {
+  pin: string;
+}
+
+export interface SafeJourneyDto {
+  id: string;
+  durationMinutes: number;
+  mode: ExecutionMode;
+  status: JourneyStatus;
+  startedAt: string;
+  expiresAt: string;
+  closedAt: string | null;
+  t3ReceiptId: string | null;
+}
+
+export interface ActiveJourneyResponse {
+  activeJourney: SafeJourneyDto | null;
+  recentJourneys: SafeJourneyDto[];
+}
+
+export interface CheckinJourneyResponse {
+  status: JourneyStatus;
+  message: string;
+}

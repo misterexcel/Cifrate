@@ -1,10 +1,13 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { env } from "./config/env.js";
+import { startJourneyWatchdog } from "./jobs/journey-watchdog.js";
 import { prisma } from "./lib/prisma.js";
 import { authRoutes } from "./routes/auth.js";
 import { circleRoutes } from "./routes/circle.js";
+import { emergencyRoutes } from "./routes/emergency.js";
 import { healthRoutes } from "./routes/health.js";
+import { journeyRoutes } from "./routes/journeys.js";
 import { getT3Gateway } from "./t3/index.js";
 
 async function bootstrap(): Promise<void> {
@@ -20,9 +23,14 @@ async function bootstrap(): Promise<void> {
   await app.register(healthRoutes);
   await app.register(authRoutes);
   await app.register(circleRoutes);
+  await app.register(emergencyRoutes);
+  await app.register(journeyRoutes);
+
+  const stopWatchdog = startJourneyWatchdog(app.log);
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "Cerrando servidor @cifrate/api");
+    stopWatchdog();
     await app.close();
     await prisma.$disconnect();
     process.exit(0);

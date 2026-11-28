@@ -1,11 +1,21 @@
 import type {
   AcceptInviteRequest,
   AcceptInviteResponse,
+  ActiveJourneyResponse,
+  AgentPolicyDto,
+  CheckinJourneyRequest,
+  CheckinJourneyResponse,
+  EmergencyEventDto,
+  EmergencyOverviewResponse,
   InviteContactRequest,
   InviteContactResponse,
   InvitePreviewResponse,
   RegisterDidRequest,
   RegisterDidResponse,
+  SafeJourneyDto,
+  SavePolicyRequest,
+  StartJourneyRequest,
+  TriggerEmergencyRequest,
   TrustedContactDto,
   UnlockRequest,
   UnlockResponse,
@@ -100,5 +110,74 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(body)
     });
+  },
+
+  getEmergencyOverview(): Promise<EmergencyOverviewResponse> {
+    return requestJson<EmergencyOverviewResponse>(
+      "/api/emergency/overview",
+      {},
+      true
+    );
+  },
+
+  saveEmergencyPolicy(body: SavePolicyRequest): Promise<AgentPolicyDto> {
+    return requestJson<AgentPolicyDto>(
+      "/api/emergency/policy",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  triggerEmergency(body: TriggerEmergencyRequest): Promise<EmergencyEventDto> {
+    return requestJson<EmergencyEventDto>(
+      "/api/emergency/trigger",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  getActiveJourney(): Promise<ActiveJourneyResponse> {
+    return requestJson<ActiveJourneyResponse>("/api/journeys/active", {}, true);
+  },
+
+  startJourney(body: StartJourneyRequest): Promise<SafeJourneyDto> {
+    return requestJson<SafeJourneyDto>(
+      "/api/journeys/start",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  checkinJourney(
+    journeyId: string,
+    body: CheckinJourneyRequest
+  ): Promise<CheckinJourneyResponse> {
+    return requestJson<CheckinJourneyResponse>(
+      `/api/journeys/${encodeURIComponent(journeyId)}/checkin`,
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  cancelJourney(journeyId: string): Promise<SafeJourneyDto> {
+    return requestJson<SafeJourneyDto>(
+      `/api/journeys/${encodeURIComponent(journeyId)}/cancel`,
+      {
+        method: "POST"
+      },
+      true
+    );
   }
 };
