@@ -5,71 +5,71 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  ArrowUpRight,
   BarChart3,
-  CheckCircle2,
+  Calculator,
+  Check,
+  CloudSun,
   Compass,
-  EyeOff,
-  FileLock2,
-  Fingerprint,
   Lock,
+  Phone,
   ShieldCheck,
   Smartphone,
-  Users
+  Users,
+  X
 } from "lucide-react";
-import type { T3MetricsResponse } from "@cifrate/shared";
+import { CHILE_HELPLINES, type T3MetricsResponse } from "@cifrate/shared";
 import { apiClient } from "@/lib/api-client";
 import { getSessionToken } from "@/lib/session";
-import { ChileHelplinesCard } from "./ChileHelplinesCard";
-import { CifrateLogo } from "./CifrateLogo";
 import { IosInstallBanner } from "./IosInstallBanner";
 import { PinPadModal } from "./PinPadModal";
 
-const PILLARS = [
+type PhoneTab = "vault" | "journey" | "camouflage";
+
+const COMPARISON_ROWS = [
   {
-    icon: Users,
-    color: "text-teal-300 bg-teal-500/15 border-teal-500/30",
-    title: "Círculo de Guardianas (did:t3n)",
-    description:
-      "Cada contacto de confianza genera su propio DID soberano y recibe una credencial verificable registrada en enclaves Terminal 3."
+    aspect: "Si un agresor revisa el teléfono",
+    traditional: "Ícono obvio de pánico o botón rojo expuesto en pantalla.",
+    cifrate: "Camuflaje opcional en Ajustes (Clima Santiago en vivo o Calculadora) + iPhone PWA sin historial en App Store."
   },
   {
-    icon: Compass,
-    color: "text-amber-300 bg-amber-500/15 border-amber-500/30",
-    title: "Trayecto Seguro «Acompáñame»",
-    description:
-      "Temporizador de 15, 30 o 60 minutos vigilado por servidor. Si expira sin confirmación o ingresas tu PIN de coacción, escala automáticamente."
+    aspect: "Si te obligan a desbloquear o cancelar",
+    traditional: "Cancelar detiene la alerta; no hay protección bajo coacción.",
+    cifrate: "PIN de Coacción (DURESS): simula cierre o pantalla normal mientras escala silenciosamente en el enclave TEE."
   },
   {
-    icon: FileLock2,
-    color: "text-indigo-300 bg-indigo-500/15 border-indigo-500/30",
-    title: "Bóveda Forense E2EE",
-    description:
-      "Fotos y audios cifrados en RAM (AES-256-GCM) sin pasar por la galería. Su hash SHA-256 y timestamp se sellan con recibo Merkle."
+    aspect: "Fotos y audios de respaldo",
+    traditional: "Se guardan en la galería del teléfono o en servidores en claro.",
+    cifrate: "Cifrado AES-256-GCM en memoria RAM (sin tocar galería) + hash SHA-256 sellado en Terminal 3."
   },
   {
-    icon: EyeOff,
-    color: "text-sky-300 bg-sky-500/15 border-sky-500/30",
-    title: "Camuflaje Opcional y Coacción",
-    description:
-      "Activa en Ajustes la fachada «Clima Santiago» (Open-Meteo en vivo) o «Calculadora», más PIN de coacción silencioso y Salida Rápida."
+    aspect: "Validez ante denuncia o peritaje",
+    traditional: "Capturas sueltas fáciles de impugnar sin cadena de custodia.",
+    cifrate: "Recibo Merkle verificable y timestamp emitido por contrato Rust/WASM dentro de enclave T3N."
   }
 ];
 
-const STEPS = [
+const SCENARIOS = [
   {
     num: "01",
-    title: "Crea tu identidad soberana",
-    body: "Sin contraseñas ni PII obligatoria. Defines un PIN normal y un PIN de coacción distinto; tu did:t3n se provisiona en T3N."
+    tag: "Trayectos nocturnos",
+    title: "Vuelta a casa vigilada",
+    description:
+      "Activas «Acompáñame» por 15, 30 o 60 minutos antes de subir a un transporte o caminar sola. Si el reloj vence sin tu check-in, el watchdog del servidor escala automáticamente."
   },
   {
     num: "02",
-    title: "Arma tu Círculo de Confianza",
-    body: "Invita de 3 a 5 guardianas con enlaces únicos de 24 hrs. Cada una crea su did:t3n y queda autorizada en el enclave."
+    tag: "Coacción física",
+    title: "Desbloqueo silencioso sin delatarte",
+    description:
+      "Si alguien te exige abrir la app o terminar el trayecto, ingresas tu PIN de Coacción. Visualmente todo luce resuelto, pero el agente TEE notifica en segundo plano."
   },
   {
     num: "03",
-    title: "Protección y evidencia verificable",
-    body: "Activa simulacros seguros (SIMULATION) o emergencias reales (REAL/DURESS), inicia trayectos Acompáñame y sella pruebas forenses."
+    tag: "Cadena probatoria",
+    title: "Prueba digital sellada al instante",
+    description:
+      "Graba audio o captura una imagen directo en RAM. Se cifra antes de salir del dispositivo y su huella SHA-256 queda anclada con recibo Merkle descargable."
   }
 ];
 
@@ -77,13 +77,16 @@ export function LandingPage() {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [metrics, setMetrics] = useState<T3MetricsResponse | null>(null);
+  const [phoneTab, setPhoneTab] = useState<PhoneTab>("vault");
+  const [simMode, setSimMode] = useState<"SIMULATION" | "REAL">("SIMULATION");
+  const [disguisePreview, setDisguisePreview] = useState<"clima" | "calc">("clima");
 
   useEffect(() => {
     void apiClient
       .getT3Metrics()
       .then((res) => setMetrics(res))
       .catch(() => {
-        // Silenciar si backend dormido o sin red en carga inicial
+        // Silenciar si backend dormido o sin conectividad inicial
       });
   }, []);
 
@@ -96,315 +99,753 @@ export function LandingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-teal-500/30">
-      {/* Fondo ambiental sutil */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 -z-0 h-[520px] bg-[radial-gradient(ellipse_at_top,rgba(20,184,166,0.18),rgba(15,23,42,0.4)_55%,transparent)]"
-      />
+    <div className="min-h-screen bg-[#F7F7F4] text-[#0B1220] selection:bg-teal-700 selection:text-white">
+      {/* Franja utilitaria superior — Líneas Chile 1 toque */}
+      <div className="bg-[#0B1220] text-slate-200">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-[11px] sm:px-6">
+          <div className="flex items-center gap-2 font-medium text-slate-300">
+            <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
+            <span>
+              {metrics?.t3Runtime.ready
+                ? `Enclave T3N operativo (${metrics.t3Runtime.env})`
+                : "Red Terminal 3 Testnet · Chile"}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="text-slate-400">Ayuda inmediata Chile:</span>
+            {CHILE_HELPLINES.map((line) => (
+              <a
+                key={line.code}
+                href={line.telHref}
+                className="inline-flex items-center gap-1 font-mono font-semibold text-white transition hover:text-emerald-300"
+              >
+                <Phone className="h-3 w-3 text-emerald-400" />
+                {line.code}
+                <span className="hidden font-sans font-normal text-slate-400 md:inline">
+                  ({line.name.split(" ")[0]})
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
 
-      {/* Navbar superior */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link href="/" className="transition hover:opacity-90">
-            <CifrateLogo size={34} showWordmark />
+      {/* Navbar editorial */}
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-[#F7F7F4]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5">
+            <img
+              src="/brand/cifrate-social-light.png"
+              alt="Cifrate"
+              className="h-9 w-9 rounded-xl border border-slate-200 bg-white object-cover shadow-sm"
+            />
+            <div className="leading-none">
+              <span className="block text-base font-extrabold tracking-tight text-[#0B1220]">
+                Cifrate
+              </span>
+              <span className="block text-[10px] font-semibold tracking-wider text-teal-800 uppercase">
+                Seguridad Soberana
+              </span>
+            </div>
           </Link>
 
-          <nav className="hidden items-center gap-6 text-xs font-medium text-slate-300 md:flex">
-            <a href="#pilares" className="transition hover:text-white">
-              Arquitectura
+          <nav className="hidden items-center gap-7 text-xs font-semibold text-slate-600 md:flex">
+            <a href="#por-que" className="transition hover:text-[#0B1220]">
+              Por qué Cifrate
             </a>
-            <a href="#como-funciona" className="transition hover:text-white">
-              Cómo funciona
+            <a href="#enclave" className="transition hover:text-[#0B1220]">
+              Enclave Terminal 3
             </a>
-            <a href="#chile" className="transition hover:text-white">
-              Ayuda Chile
+            <a href="#escenarios" className="transition hover:text-[#0B1220]">
+              Escenarios
             </a>
             <Link
               href="/vault/impact"
-              className="inline-flex items-center gap-1 text-teal-300 transition hover:text-teal-200"
+              className="inline-flex items-center gap-1 text-teal-800 transition hover:text-teal-600"
             >
-              <BarChart3 className="h-3.5 w-3.5" /> Tracción T3
+              Tracción T3
+              <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </nav>
 
           <button
             type="button"
             onClick={handleEnterApp}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-teal-500/20 transition hover:bg-teal-400 active:scale-95"
+            className="inline-flex items-center gap-2 rounded-full bg-[#0B1220] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-95"
           >
-            Entrar a la App
+            Entrar a Cifrate
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-5xl space-y-16 px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
-        {/* Hero */}
-        <section className="grid items-center gap-10 lg:grid-cols-12">
-          <div className="space-y-6 lg:col-span-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-[11px] font-semibold text-teal-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Cómputo Confidencial Terminal 3 · Santiago, Chile
-            </div>
+      <main>
+        {/* HERO EDITORIAL ASIMÉTRICO */}
+        <section className="mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6 sm:pt-16">
+          <div className="grid items-center gap-12 lg:grid-cols-12">
+            {/* Columna narrativa */}
+            <div className="space-y-7 lg:col-span-7">
+              <div className="inline-flex items-center gap-2.5 rounded-full border border-slate-300/80 bg-white px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-slate-700 shadow-2xs">
+                <span className="h-2 w-2 rounded-full bg-teal-600" />
+                Santiago de Chile · Web, iPhone Safari y Android APK
+              </div>
 
-            <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
-              Seguridad personal soberana,{" "}
-              <span className="bg-gradient-to-r from-emerald-300 via-teal-300 to-sky-400 bg-clip-text text-transparent">
-                evidencia cifrada y apoyo real
-              </span>{" "}
-              en un toque.
-            </h1>
-
-            <p className="max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              <strong>Cifrate</strong> protege trayectos diarios, resguarda pruebas
-              digitales cifradas E2EE en memoria y permite activar alertas
-              silenciosas bajo coacción dentro de enclaves hardware{" "}
-              <span className="text-teal-300">TEE (T3N)</span> — sin exponer
-              llaves privadas ni archivos en claro.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={handleEnterApp}
-                className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-xl shadow-teal-500/25 transition hover:brightness-110 active:scale-95"
-              >
-                <Fingerprint className="h-4 w-4" />
-                Abrir Cifrate
-              </button>
-
-              <Link
-                href="/vault/impact"
-                className="inline-flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-900/80 px-5 py-3.5 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-800"
-              >
-                <BarChart3 className="h-4 w-4 text-sky-400" />
-                Ver Métricas T3 en Vivo
-              </Link>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs text-slate-400">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Zero-Plaintext DB
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Web · iPhone PWA · Android APK
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Camuflaje Opcional
-              </span>
-            </div>
-          </div>
-
-          {/* Panel derecho: Telemetría en vivo + Estado TEE */}
-          <div className="lg:col-span-5">
-            <div className="rounded-3xl border border-slate-800 bg-gradient-to-b from-slate-900 to-slate-950 p-6 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <CifrateLogo size={36} />
-                  <div>
-                    <div className="text-xs font-bold text-white">
-                      Enclave T3N Verificable
-                    </div>
-                    <div className="text-[11px] text-emerald-400">
-                      {metrics?.t3Runtime.ready
-                        ? `En línea · ${metrics.t3Runtime.env}`
-                        : "Conectado a T3N Testnet"}
-                    </div>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
-                  <Lock className="h-3 w-3" /> TEE LIVE
+              <h1 className="font-serif text-4xl font-semibold leading-[1.08] tracking-tight text-[#0B1220] sm:text-5xl lg:text-[3.5rem]">
+                Seguridad que no deja rastro.{" "}
+                <span className="italic text-teal-800">
+                  Evidencia que nadie puede borrar.
                 </span>
+              </h1>
+
+              <p className="max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
+                Una herramienta diseñada para situaciones reales de riesgo y
+                violencia de género en Chile: acompaña tus trayectos, cifra
+                pruebas directamente en memoria RAM y responde incluso bajo
+                coacción usando enclaves confidenciales{" "}
+                <span className="font-semibold text-[#0B1220]">Terminal 3</span>.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3.5">
+                <button
+                  type="button"
+                  onClick={handleEnterApp}
+                  className="inline-flex items-center gap-2.5 rounded-full bg-teal-800 px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-teal-900/15 transition hover:bg-teal-700 active:scale-95"
+                >
+                  Abrir la aplicación
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+
+                <Link
+                  href="/vault/impact"
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#0B1220] transition hover:border-slate-400 hover:bg-slate-50"
+                >
+                  <BarChart3 className="h-4 w-4 text-teal-700" />
+                  Ver métricas T3 en vivo
+                </Link>
               </div>
 
-              <div className="mt-5 grid grid-cols-2 gap-3">
-                <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3.5">
-                  <div className="text-[11px] text-slate-400">DIDs Únicos</div>
-                  <div className="mt-1 text-2xl font-extrabold text-white">
-                    {metrics ? metrics.uniqueDidsTotal : "—"}
+              {/* Prueba social / garantías técnicas concisas */}
+              <div className="grid grid-cols-3 gap-4 border-t border-slate-200 pt-6">
+                <div>
+                  <div className="font-mono text-xl font-bold text-[#0B1220] sm:text-2xl">
+                    {metrics ? metrics.uniqueDidsTotal : "did:t3n"}
                   </div>
-                  <div className="text-[10px] text-teal-300">
-                    Usuarias + Guardianas
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3.5">
-                  <div className="text-[11px] text-slate-400">
-                    Operaciones Enclave
-                  </div>
-                  <div className="mt-1 text-2xl font-extrabold text-white">
-                    {metrics ? metrics.totalTelemetryOps : "—"}
-                  </div>
-                  <div className="text-[10px] text-sky-300">
-                    Contrato Rust WASM
+                  <div className="text-[11px] font-medium text-slate-500">
+                    Identidades soberanas verificadas
                   </div>
                 </div>
-
-                <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3.5">
-                  <div className="text-[11px] text-slate-400">
-                    Evidencias Selladas
+                <div>
+                  <div className="font-mono text-xl font-bold text-[#0B1220] sm:text-2xl">
+                    AES-256
                   </div>
-                  <div className="mt-1 text-2xl font-extrabold text-white">
-                    {metrics ? metrics.sealedEvidencesCount : "—"}
-                  </div>
-                  <div className="text-[10px] text-indigo-300">
-                    AES-256-GCM + SHA-256
+                  <div className="text-[11px] font-medium text-slate-500">
+                    Cifrado en RAM sin galería
                   </div>
                 </div>
-
-                <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3.5">
-                  <div className="text-[11px] text-slate-400">
-                    Saldo Ledger T3N
+                <div>
+                  <div className="font-mono text-xl font-bold text-teal-800 sm:text-2xl">
+                    0 rastros
                   </div>
-                  <div className="mt-1 truncate text-lg font-extrabold text-emerald-300">
-                    {metrics?.t3LiveLedger
-                      ? Number(metrics.t3LiveLedger.availableTokens).toFixed(1)
-                      : "LIVE"}
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    Tokens disponibles
+                  <div className="text-[11px] font-medium text-slate-500">
+                    Sin historial App Store en iOS
                   </div>
                 </div>
               </div>
+            </div>
 
-              <button
-                type="button"
-                onClick={handleEnterApp}
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border border-teal-500/40 bg-teal-500/10 py-3 text-xs font-bold text-teal-200 transition hover:bg-teal-500/20"
-              >
-                Iniciar Onboarding o Desbloquear con PIN
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+            {/* Columna derecha: Simulador interactivo de teléfono real */}
+            <div className="flex justify-center lg:col-span-5 lg:justify-end">
+              <div className="w-full max-w-[340px] rounded-[2.75rem] border-[7px] border-[#0B1220] bg-[#0B1220] p-2.5 shadow-[0_30px_70px_-15px_rgba(11,18,32,0.35)]">
+                {/* Notch / Dynamic Island */}
+                <div className="mx-auto mb-2.5 flex h-5 w-24 items-center justify-center rounded-full bg-black">
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-700" />
+                </div>
+
+                {/* Pantalla interna del teléfono */}
+                <div className="overflow-hidden rounded-[2rem] bg-slate-950 text-slate-100">
+                  {/* Selector de vista interactiva */}
+                  <div className="grid grid-cols-3 gap-1 border-b border-slate-800 bg-slate-900/90 p-1.5 text-[10px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setPhoneTab("vault")}
+                      className={`rounded-xl py-1.5 transition ${
+                        phoneTab === "vault"
+                          ? "bg-teal-600 text-white"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      Bóveda
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhoneTab("journey")}
+                      className={`rounded-xl py-1.5 transition ${
+                        phoneTab === "journey"
+                          ? "bg-amber-600 text-white"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      Acompáñame
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhoneTab("camouflage")}
+                      className={`rounded-xl py-1.5 transition ${
+                        phoneTab === "camouflage"
+                          ? "bg-sky-600 text-white"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      Camuflaje
+                    </button>
+                  </div>
+
+                  {/* Contenido simulado según tab */}
+                  {phoneTab === "vault" && (
+                    <div className="space-y-3.5 p-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <img
+                            src="/brand/cifrate-social-light.png"
+                            alt=""
+                            className="h-6 w-6 rounded-md bg-white object-cover"
+                          />
+                          <span className="text-xs font-bold text-white">
+                            Espacio Protegido
+                          </span>
+                        </div>
+                        <span className="rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          Salir (Esc)
+                        </span>
+                      </div>
+
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-semibold text-slate-400">
+                            MODO AGENTE TEE
+                          </span>
+                          <div className="inline-flex rounded-lg bg-slate-950 p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => setSimMode("SIMULATION")}
+                              className={`rounded-md px-2 py-0.5 font-bold ${
+                                simMode === "SIMULATION"
+                                  ? "bg-sky-600 text-white"
+                                  : "text-slate-400"
+                              }`}
+                            >
+                              SIM
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSimMode("REAL")}
+                              className={`rounded-md px-2 py-0.5 font-bold ${
+                                simMode === "REAL"
+                                  ? "bg-rose-600 text-white"
+                                  : "text-slate-400"
+                              }`}
+                            >
+                              REAL
+                            </button>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleEnterApp}
+                          className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold text-white transition ${
+                            simMode === "SIMULATION"
+                              ? "bg-sky-600 hover:bg-sky-500"
+                              : "bg-rose-600 hover:bg-rose-500"
+                          }`}
+                        >
+                          <ShieldCheck className="h-4 w-4" />
+                          {simMode === "SIMULATION"
+                            ? "Probar Simulacro TEE"
+                            : "Activar Alerta Real"}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
+                          <Users className="h-3.5 w-3.5 text-teal-400" />
+                          <div className="mt-1 font-semibold text-white">
+                            Círculo (4/5)
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            did:t3n + VC
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
+                          <Lock className="h-3.5 w-3.5 text-indigo-400" />
+                          <div className="mt-1 font-semibold text-white">
+                            Bóveda E2EE
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Sello Merkle
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {phoneTab === "journey" && (
+                    <div className="space-y-3.5 p-4">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+                          <Compass className="h-4 w-4" /> Trayecto Activo
+                        </span>
+                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                          Watchdog 15s
+                        </span>
+                      </div>
+
+                      <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 py-4 text-center">
+                        <div className="font-mono text-3xl font-bold text-white">
+                          14:32
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-400">
+                          Escala automáticamente si expira
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-3 text-[11px]">
+                        <div className="flex items-center justify-between text-slate-300">
+                          <span>PIN Normal</span>
+                          <span className="text-emerald-400">
+                            Cierra seguro
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-300">
+                          <span>PIN de Coacción</span>
+                          <span className="text-amber-300">
+                            Simula OK · Alerta TEE
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {phoneTab === "camouflage" && (
+                    <div className="space-y-3 p-4">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-slate-400">
+                          FACHADA OPCIONAL
+                        </span>
+                        <div className="inline-flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setDisguisePreview("clima")}
+                            className={`rounded-md px-2 py-0.5 font-semibold ${
+                              disguisePreview === "clima"
+                                ? "bg-sky-600 text-white"
+                                : "bg-slate-900 text-slate-400"
+                            }`}
+                          >
+                            Clima
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDisguisePreview("calc")}
+                            className={`rounded-md px-2 py-0.5 font-semibold ${
+                              disguisePreview === "calc"
+                                ? "bg-teal-600 text-white"
+                                : "bg-slate-900 text-slate-400"
+                            }`}
+                          >
+                            Calc
+                          </button>
+                        </div>
+                      </div>
+
+                      {disguisePreview === "clima" ? (
+                        <div className="rounded-2xl border border-sky-500/20 bg-gradient-to-br from-sky-950 to-slate-900 p-4">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <div className="text-[10px] text-sky-300 uppercase">
+                                Santiago · Open-Meteo
+                              </div>
+                              <div className="text-3xl font-light text-white">
+                                22°C
+                              </div>
+                              <div className="text-[11px] text-slate-300">
+                                Despejado · UV Alto
+                              </div>
+                            </div>
+                            <CloudSun className="h-10 w-10 text-amber-300" />
+                          </div>
+                          <p className="mt-3 border-t border-white/10 pt-2 text-[10px] text-slate-400">
+                            Toca 3 veces para abrir acceso PIN
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
+                          <div className="mb-2 flex items-center justify-between text-[10px] text-slate-400">
+                            <span className="inline-flex items-center gap-1">
+                              <Calculator className="h-3 w-3" /> Estándar
+                            </span>
+                            <span className="font-mono text-base text-white">
+                              ••••
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 text-center font-mono text-xs">
+                            {["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "="].map(
+                              (k) => (
+                                <span
+                                  key={k}
+                                  className={`rounded-lg py-1.5 ${
+                                    k === "="
+                                      ? "bg-teal-600 font-bold text-white"
+                                      : "bg-slate-800 text-slate-200"
+                                  }`}
+                                >
+                                  {k}
+                                </span>
+                              )
+                            )}
+                          </div>
+                          <p className="mt-2 text-[10px] text-slate-400">
+                            PIN + «=» desbloquea Cifrate
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="border-t border-slate-800/80 bg-slate-900/60 px-4 py-2.5 text-center text-[10px] text-slate-400">
+                    Vista previa interactiva ·{" "}
+                    <button
+                      type="button"
+                      onClick={handleEnterApp}
+                      className="font-semibold text-teal-400 underline-offset-2 hover:underline"
+                    >
+                      Probar app real
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Banner discreto para Safari iOS */}
-        <IosInstallBanner />
+        {/* Banner iOS claro si visita desde Safari iPhone */}
+        <div className="mx-auto max-w-6xl px-4 pb-10 sm:px-6">
+          <IosInstallBanner variant="light" />
+        </div>
 
-        {/* Pilares */}
-        <section id="pilares" className="space-y-6">
-          <div className="space-y-2">
-            <span className="text-xs font-bold tracking-wider text-teal-400 uppercase">
-              Diseñada para escenarios reales
-            </span>
-            <h2 className="text-2xl font-bold text-white sm:text-3xl">
-              Cuatro capas de defensa sin fricción
-            </h2>
-          </div>
+        {/* SECCIÓN 2: COMPARATIVA REAL — POR QUÉ CIFRATE */}
+        <section
+          id="por-que"
+          className="border-y border-slate-200 bg-white py-16 sm:py-20"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-10 max-w-2xl space-y-3">
+              <span className="text-xs font-bold tracking-widest text-teal-800 uppercase">
+                Diseño contra amenazas reales
+              </span>
+              <h2 className="font-serif text-3xl font-semibold tracking-tight text-[#0B1220] sm:text-4xl">
+                Por qué las apps de pánico tradicionales fallan cuando más se necesitan.
+              </h2>
+              <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+                Cuando el riesgo está cerca, una aplicación visible o un archivo
+                guardado en la galería puede agravar el peligro. Cifrate cambia
+                el modelo completo.
+              </p>
+            </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            {PILLARS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <article
-                  key={item.title}
-                  className="rounded-3xl border border-slate-800/90 bg-slate-900/60 p-6 transition hover:border-slate-700"
-                >
+            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-[#F7F7F4]">
+              <div className="grid grid-cols-1 border-b border-slate-200 bg-slate-100/80 px-6 py-3.5 text-xs font-bold tracking-wider text-slate-500 uppercase md:grid-cols-12">
+                <div className="md:col-span-4">Escenario</div>
+                <div className="hidden md:col-span-4 md:block">
+                  Apps convencionales
+                </div>
+                <div className="hidden text-teal-800 md:col-span-4 md:block">
+                  Con Cifrate
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-200">
+                {COMPARISON_ROWS.map((row) => (
                   <div
-                    className={`inline-flex rounded-2xl border p-3 ${item.color}`}
+                    key={row.aspect}
+                    className="grid grid-cols-1 gap-4 px-6 py-5 md:grid-cols-12 md:items-center"
                   >
-                    <Icon className="h-5 w-5" />
+                    <div className="text-sm font-bold text-[#0B1220] md:col-span-4">
+                      {row.aspect}
+                    </div>
+                    <div className="flex items-start gap-2 text-xs leading-relaxed text-slate-500 md:col-span-4">
+                      <X className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                      <span>{row.traditional}</span>
+                    </div>
+                    <div className="flex items-start gap-2 text-xs font-medium leading-relaxed text-[#0B1220] md:col-span-4">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+                      <span>{row.cifrate}</span>
+                    </div>
                   </div>
-                  <h3 className="mt-4 text-base font-bold text-white">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-300 sm:text-sm">
-                    {item.description}
-                  </p>
-                </article>
-              );
-            })}
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
-        {/* Cómo funciona */}
-        <section
-          id="como-funciona"
-          className="rounded-3xl border border-slate-800 bg-slate-900/50 p-6 sm:p-8"
-        >
-          <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-            <div>
-              <span className="text-xs font-bold tracking-wider text-sky-400 uppercase">
-                Flujo Soberano
+        {/* SECCIÓN 3: BLOQUE DE CONTRASTE OSCURO — TERMINAL 3 TEE EN VIVO */}
+        <section id="enclave" className="bg-[#0B1220] py-16 text-slate-100 sm:py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+              <div className="space-y-5 lg:col-span-6">
+                <span className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-teal-300 uppercase">
+                  <Lock className="h-3.5 w-3.5" /> Cómputo Confidencial Terminal 3
+                </span>
+                <h2 className="font-serif text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                  Cada identidad y cada sello se verifican dentro de hardware aislado.
+                </h2>
+                <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
+                  Nuestro contrato Rust/WASM (<code>cifrate-safety</code>)
+                  corre dentro de enclaves TEE en <strong>T3N Testnet</strong>.
+                  La base de datos nunca almacena PINs en texto plano, llaves
+                  privadas ni archivos multimedia sin cifrar.
+                </p>
+
+                <div className="space-y-2.5 pt-2 text-xs text-slate-300">
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3">
+                    <span className="font-mono font-bold text-teal-400">
+                      01
+                    </span>
+                    <span>
+                      <strong>did:t3n reales:</strong> cada usuaria y cada una
+                      de sus guardianas obtienen un DID único en T3N (efecto
+                      multiplicador 4x–6x).
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3">
+                    <span className="font-mono font-bold text-teal-400">
+                      02
+                    </span>
+                    <span>
+                      <strong>Delegación acotada:</strong> el agente solo puede
+                      invocar <code>trigger-emergency</code> y{" "}
+                      <code>seal-evidence</code>, nunca alterar políticas.
+                    </span>
+                  </div>
+                </div>
+
+                <Link
+                  href="/vault/impact"
+                  className="inline-flex items-center gap-2 pt-2 text-xs font-bold text-emerald-300 transition hover:text-emerald-200"
+                >
+                  Abrir panel de auditoría y tracción T3 en vivo
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              {/* Tarjeta de telemetría en vivo */}
+              <div className="lg:col-span-6">
+                <div className="rounded-3xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <div>
+                      <div className="text-xs font-bold text-white">
+                        Telemetría Verificable en Vivo
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-400">
+                        {metrics?.t3Runtime.tenantDid
+                          ? `${metrics.t3Runtime.tenantDid.slice(0, 26)}...`
+                          : "T3N Testnet · cifrate-safety@0.1.0"}
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-[10px] font-bold text-emerald-300">
+                      {metrics?.t3Runtime.ready ? "ENCLAVE READY" : "LIVE"}
+                    </span>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-2 gap-3.5">
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                      <div className="text-[11px] text-slate-400">
+                        DIDs Únicos (T3N)
+                      </div>
+                      <div className="mt-1 font-mono text-3xl font-bold text-white">
+                        {metrics ? metrics.uniqueDidsTotal : "—"}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                      <div className="text-[11px] text-slate-400">
+                        Invocaciones Agente
+                      </div>
+                      <div className="mt-1 font-mono text-3xl font-bold text-white">
+                        {metrics ? metrics.invocationsCount : "—"}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                      <div className="text-[11px] text-slate-400">
+                        Evidencias Selladas
+                      </div>
+                      <div className="mt-1 font-mono text-3xl font-bold text-white">
+                        {metrics ? metrics.sealedEvidencesCount : "—"}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                      <div className="text-[11px] text-slate-400">
+                        Balance Ledger T3N
+                      </div>
+                      <div className="mt-1 truncate font-mono text-2xl font-bold text-emerald-300">
+                        {metrics?.t3LiveLedger
+                          ? Number(metrics.t3LiveLedger.availableTokens).toFixed(
+                              1
+                            )
+                          : "—"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* SECCIÓN 4: TRES ESCENARIOS COTIDIANOS */}
+        <section id="escenarios" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="max-w-xl space-y-2">
+              <span className="text-xs font-bold tracking-widest text-teal-800 uppercase">
+                Uso cotidiano
               </span>
-              <h2 className="mt-1 text-2xl font-bold text-white">
-                En marcha en menos de 60 segundos
+              <h2 className="font-serif text-3xl font-semibold tracking-tight text-[#0B1220] sm:text-4xl">
+                Pensada para acompañarte antes, durante y después.
               </h2>
             </div>
             <button
               type="button"
               onClick={handleEnterApp}
-              className="inline-flex items-center gap-1.5 self-start rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-teal-300 transition hover:bg-slate-700"
+              className="inline-flex items-center gap-2 self-start rounded-full border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-[#0B1220] transition hover:border-slate-400"
             >
-              Probar ahora en modo SIMULATION
+              Probar en modo SIMULATION
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
-            {STEPS.map((st) => (
-              <div
-                key={st.num}
-                className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5"
+          <div className="grid gap-6 md:grid-cols-3">
+            {SCENARIOS.map((sc) => (
+              <article
+                key={sc.num}
+                className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-2xs transition hover:border-slate-300"
               >
-                <span className="font-mono text-xs font-bold text-teal-400">
-                  PASO {st.num}
-                </span>
-                <h3 className="mt-2 text-sm font-bold text-white">{st.title}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                  {st.body}
-                </p>
-              </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-sm font-bold text-teal-800">
+                      {sc.num}
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-semibold text-slate-600">
+                      {sc.tag}
+                    </span>
+                  </div>
+                  <h3 className="mt-5 font-serif text-xl font-semibold text-[#0B1220]">
+                    {sc.title}
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                    {sc.description}
+                  </p>
+                </div>
+              </article>
             ))}
           </div>
         </section>
 
-        {/* Recursos Chile + Multiplataforma */}
-        <section id="chile" className="grid gap-6 lg:grid-cols-2">
-          <ChileHelplinesCard />
-
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wider text-emerald-300 uppercase">
-                <Smartphone className="h-4 w-4" /> Web · iPhone · Android
+        {/* SECCIÓN 5: MULTIPLATAFORMA + LÍNEAS CHILE */}
+        <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Tarjeta acceso Web / iPhone / Android */}
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 lg:col-span-7">
+              <div className="space-y-4">
+                <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wider text-teal-800 uppercase">
+                  <Smartphone className="h-4 w-4" /> Disponible en cualquier teléfono
+                </div>
+                <h3 className="font-serif text-2xl font-semibold text-[#0B1220] sm:text-3xl">
+                  Úsala directo en Web, iPhone (Safari) o Android APK.
+                </h3>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  En <strong>iPhone</strong> se instala desde Safari (<em>Compartir → Agregar a inicio</em>) sin dejar registro en la App Store. En <strong>Ajustes</strong> decides si abrir directo en Cifrate o activar un camuflaje discreto.
+                </p>
               </div>
-              <h3 className="text-lg font-bold text-white">
-                Camuflaje opcional cuando tú decidas activarlo
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-300">
-                Por defecto entras directo a <strong>Cifrate</strong>. Si en
-                algún momento necesitas ocultar la aplicación en tu teléfono,
-                entra a <strong>Ajustes</strong> y activa la fachada{" "}
-                <strong>Clima Santiago</strong> (pronóstico real Open-Meteo) o{" "}
-                <strong>Calculadora</strong> (desbloqueo directo con tu PIN +{" "}
-                <code>=</code>).
-              </p>
+
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={handleEnterApp}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#0B1220] px-6 py-3 text-xs font-bold text-white transition hover:bg-slate-800"
+                >
+                  Crear mi identidad ahora
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <Link
+                  href="/vault/impact"
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-300 px-5 py-3 text-xs font-semibold text-[#0B1220] hover:bg-slate-50"
+                >
+                  Panel DoraHacks T3
+                </Link>
+              </div>
             </div>
 
-            <div className="mt-5 flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={handleEnterApp}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-teal-400"
-              >
-                Ingresar a mi Bóveda
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-              <Link
-                href="/vault/impact"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:border-slate-500"
-              >
-                Dashboard DoraHacks T3
-              </Link>
+            {/* Tarjeta Líneas de Emergencia Chile */}
+            <div className="rounded-3xl border border-slate-200 bg-white p-7 lg:col-span-5">
+              <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-rose-700 uppercase">
+                <Phone className="h-4 w-4" /> Red de Ayuda Oficial · Chile
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">
+                Llamada directa en un toque incluso sin iniciar sesión.
+              </p>
+
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                {CHILE_HELPLINES.map((line) => (
+                  <a
+                    key={line.code}
+                    href={line.telHref}
+                    className="group rounded-2xl border border-slate-200 bg-[#F7F7F4] p-3 transition hover:border-teal-700 hover:bg-white"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-lg font-bold text-[#0B1220]">
+                        {line.code}
+                      </span>
+                      <Phone className="h-3.5 w-3.5 text-teal-700 transition group-hover:scale-110" />
+                    </div>
+                    <div className="mt-1 text-xs font-bold text-slate-800">
+                      {line.name}
+                    </div>
+                    <div className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-500">
+                      {line.description}
+                    </div>
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-slate-900 py-6 text-center text-xs text-slate-500">
-        Cifrate · Seguridad Personal en Terminal 3 TEE · Santiago de Chile
+      {/* Footer editorial */}
+      <footer className="border-t border-slate-200 bg-white py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/brand/cifrate-social-light.png"
+              alt="Cifrate"
+              className="h-7 w-7 rounded-lg border border-slate-200 object-cover"
+            />
+            <span className="text-xs font-semibold text-slate-600">
+              Cifrate · Seguridad Personal Soberana en Terminal 3 TEE · Santiago, Chile
+            </span>
+          </div>
+          <div className="flex items-center gap-5 text-xs font-semibold text-slate-500">
+            <Link href="/vault/impact" className="hover:text-[#0B1220]">
+              Métricas T3
+            </Link>
+            <button
+              type="button"
+              onClick={handleEnterApp}
+              className="hover:text-[#0B1220]"
+            >
+              Entrar a la App
+            </button>
+          </div>
+        </div>
       </footer>
 
       <PinPadModal open={modalOpen} onClose={() => setModalOpen(false)} />

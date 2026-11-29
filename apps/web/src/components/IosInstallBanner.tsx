@@ -5,7 +5,11 @@ import { Share, X } from "lucide-react";
 
 const DISMISS_KEY = "clima_ios_install_dismissed";
 
-export function IosInstallBanner() {
+interface IosInstallBannerProps {
+  variant?: "dark" | "light";
+}
+
+export function IosInstallBanner({ variant = "dark" }: IosInstallBannerProps) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -46,24 +50,56 @@ export function IosInstallBanner() {
     }
   }
 
+  const isLight = variant === "light";
+
   return (
     <aside
       aria-label="Acceso rápido en iPhone"
-      className="flex items-start justify-between gap-3 rounded-2xl border border-sky-500/25 bg-slate-900/90 p-3.5 text-xs text-slate-300 shadow-lg"
+      className={
+        isLight
+          ? "flex items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600 shadow-sm"
+          : "flex items-start justify-between gap-3 rounded-2xl border border-sky-500/25 bg-slate-900/90 p-3.5 text-xs text-slate-300 shadow-lg"
+      }
     >
       <div className="flex items-start gap-2.5">
-        <Share className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+        <Share
+          className={`mt-0.5 h-4 w-4 shrink-0 ${
+            isLight ? "text-teal-700" : "text-sky-400"
+          }`}
+        />
         <p className="leading-relaxed">
-          Instala <strong className="text-slate-100">Cifrate</strong> en tu iPhone: toca{" "}
-          <span className="font-medium text-sky-300">Compartir</span> y luego{" "}
-          <span className="font-medium text-sky-300">Agregar a inicio</span> para abrirla a pantalla completa sin dejar rastro en App Store.
+          Instala{" "}
+          <strong className={isLight ? "text-slate-900" : "text-slate-100"}>
+            Cifrate
+          </strong>{" "}
+          en tu iPhone: toca{" "}
+          <span
+            className={`font-semibold ${
+              isLight ? "text-teal-700" : "text-sky-300"
+            }`}
+          >
+            Compartir
+          </span>{" "}
+          y luego{" "}
+          <span
+            className={`font-semibold ${
+              isLight ? "text-teal-700" : "text-sky-300"
+            }`}
+          >
+            Agregar a inicio
+          </span>{" "}
+          para abrirla a pantalla completa sin dejar rastro en App Store.
         </p>
       </div>
       <button
         type="button"
         onClick={dismiss}
         aria-label="Cerrar aviso"
-        className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+        className={
+          isLight
+            ? "rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            : "rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+        }
       >
         <X className="h-3.5 w-3.5" />
       </button>

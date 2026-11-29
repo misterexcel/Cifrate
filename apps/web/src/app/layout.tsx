@@ -12,10 +12,24 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://cifrate-nu.vercel.app"),
   title: "Cifrate — Seguridad Personal en Enclaves TEE",
   description:
     "Seguridad personal soberana, trayectos Acompáñame, círculo de guardianas did:t3n y bóveda forense E2EE en Terminal 3.",
   manifest: "/manifest.json",
+  openGraph: {
+    title: "Cifrate — Seguridad Personal Soberana",
+    description:
+      "Alertas silenciosas bajo coacción, trayectos vigilados y bóveda forense cifrada E2EE en Terminal 3 TEE.",
+    images: [{ url: "/brand/cifrate-banner-og.png", width: 1376, height: 768 }]
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Cifrate — Seguridad Personal Soberana",
+    description:
+      "Seguridad personal con identidad did:t3n, Acompáñame y bóveda forense E2EE.",
+    images: ["/brand/cifrate-banner-og.png"]
+  },
   appleWebApp: {
     capable: true,
     title: "Cifrate",
@@ -42,8 +56,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es">
-      <body className="min-h-screen antialiased">
+    <html lang="es" className="scroll-smooth">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="min-h-screen font-sans antialiased">
         <PwaRegister />
         <QuickExitListener />
         {children}
