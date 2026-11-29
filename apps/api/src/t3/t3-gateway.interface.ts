@@ -1,4 +1,8 @@
-import type { ExecutionMode, T3GatewayStatus } from "@cifrate/shared";
+import type {
+  ExecutionMode,
+  T3GatewayStatus,
+  T3LiveLedgerSummary
+} from "@cifrate/shared";
 
 export interface CreatedIdentityResult {
   didT3n: string;
@@ -59,6 +63,7 @@ export interface SealEvidenceHashResult {
 export interface IT3Gateway {
   init(): Promise<void>;
   getStatus(): T3GatewayStatus;
+  getLiveLedgerSummary(): Promise<T3LiveLedgerSummary | null>;
   createIdentity(alias: string): Promise<CreatedIdentityResult>;
   issueGuardianCredential(
     input: IssueGuardianCredentialInput

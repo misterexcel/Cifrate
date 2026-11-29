@@ -5,13 +5,15 @@ import { getT3Gateway } from "../t3/index.js";
 
 export async function metricsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/metrics/t3", async (_request, reply) => {
+    const t3 = getT3Gateway();
     const [
       usersCount,
       verifiedGuardiansCount,
       sealedEvidencesCount,
       policiesDelegatedCount,
       invocationsCount,
-      telemetryAgg
+      telemetryAgg,
+      t3LiveLedger
     ] = await Promise.all([
       prisma.user.count(),
       prisma.trustedContact.count({ where: { status: "VERIFIED" } }),
@@ -21,7 +23,8 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
       prisma.t3TelemetryLog.aggregate({
         _count: { id: true },
         _sum: { creditsConsumed: true }
-      })
+      }),
+      t3.getLiveLedgerSummary()
     ]);
 
     const response: T3MetricsResponse = {
@@ -35,7 +38,8 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
       totalCreditsConsumed: Number(
         (telemetryAgg._sum.creditsConsumed ?? 0).toFixed(2)
       ),
-      t3Runtime: getT3Gateway().getStatus(),
+      t3Runtime: t3.getStatus(),
+      t3LiveLedger,
       generatedAt: new Date().toISOString()
     };
 

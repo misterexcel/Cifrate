@@ -203,6 +203,14 @@ export interface EvidenceRecordDto {
   createdAt: string;
 }
 
+export interface T3LiveLedgerSummary {
+  availableTokens: string;
+  reservedTokens: string;
+  chargeTxCount: number;
+  totalChargedTokens: string;
+  creditExhausted: boolean;
+}
+
 export interface T3MetricsResponse {
   usersCount: number;
   verifiedGuardiansCount: number;
@@ -213,5 +221,6 @@ export interface T3MetricsResponse {
   totalTelemetryOps: number;
   totalCreditsConsumed: number;
   t3Runtime: T3GatewayStatus;
+  t3LiveLedger?: T3LiveLedgerSummary | null;
   generatedAt: string;
 }

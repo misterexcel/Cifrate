@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { T3GatewayStatus } from "@cifrate/shared";
+import type { T3GatewayStatus, T3LiveLedgerSummary } from "@cifrate/shared";
 import { sha256Hex } from "../lib/crypto.js";
 import type {
   CreatedIdentityResult,
@@ -35,6 +35,10 @@ export class T3MockGateway implements IT3Gateway {
       ready: this.ready,
       tenantDid: "did:t3n:0000000000000000000000000000000000cifrate"
     };
+  }
+
+  async getLiveLedgerSummary(): Promise<T3LiveLedgerSummary | null> {
+    return null;
   }
 
   async createIdentity(alias: string): Promise<CreatedIdentityResult> {

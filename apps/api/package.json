@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "t3:bootstrap": "tsc && node dist/scripts/t3-bootstrap.js"
+    "t3:bootstrap": "tsc && node dist/scripts/t3-bootstrap.js",
+    "t3:verify-identity": "tsc && node dist/scripts/t3-verify-identity.js"
   },
   "dependencies": {
     "@cifrate/shared": "*",

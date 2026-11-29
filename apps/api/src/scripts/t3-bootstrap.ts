@@ -149,6 +149,7 @@ async function main(): Promise<void> {
     await ensurePrivateMap(tenant, "policies", contractId);
     await ensurePrivateMap(tenant, "audit", contractId);
     await ensurePrivateMap(tenant, "evidence", contractId);
+    await ensurePrivateMap(tenant, "guardians", contractId);
   } else {
     console.log("[bootstrap] Sin T3N_CONTRACT_ID en .env (si ya existia el contrato, asegurate de haber creado los mapas)");
   }

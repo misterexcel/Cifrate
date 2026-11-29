@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   T3nClient,
   TenantClient,
@@ -5,6 +6,7 @@ import {
   discoverWhoami,
   eth_get_address,
   fanOutGrant,
+  formatTokens,
   getNodeUrl,
   invoke,
   loadWasmComponent,
@@ -15,7 +17,7 @@ import {
   type Environment,
   type WasmComponent
 } from "@terminal3/t3n-sdk";
-import type { T3GatewayStatus } from "@cifrate/shared";
+import type { T3GatewayStatus, T3LiveLedgerSummary } from "@cifrate/shared";
 import { env } from "../config/env.js";
 import { sha256Hex } from "../lib/crypto.js";
 import type {
@@ -53,6 +55,7 @@ interface EnclaveReceipt {
 export class T3LiveGateway implements IT3Gateway {
   private readonly t3Env: Environment;
   private wasmComponent: WasmComponent | null = null;
+  private trustAnchor: Awaited<ReturnType<typeof resolveTrustAnchor>> | null = null;
   private client: T3nClient | null = null;
   private tenantClient: TenantClient | null = null;
   private agentClient: T3nClient | null = null;
@@ -61,6 +64,7 @@ export class T3LiveGateway implements IT3Gateway {
   private tenantDid: string | undefined;
   private contractName: string | undefined;
   private trustAnchorVerified = false;
+  private guardiansMapReady = false;
   private ready = false;
   private initStep = "idle";
   private lastError: string | undefined;
@@ -81,6 +85,7 @@ export class T3LiveGateway implements IT3Gateway {
       this.initStep = "resolving_trust_anchor";
       console.log(`[T3LiveGateway] Resolviendo TrustAnchor (${this.t3Env})...`);
       const trustAnchor = await resolveTrustAnchor(this.t3Env);
+      this.trustAnchor = trustAnchor;
       this.trustAnchorVerified = !("unsafe_trust_server" in trustAnchor);
 
       const rawKey = env.T3N_TENANT_PRIVATE_KEY.trim() || env.T3N_API_KEY.trim();
@@ -165,6 +170,63 @@ export class T3LiveGateway implements IT3Gateway {
     };
   }
 
+  async getLiveLedgerSummary(): Promise<T3LiveLedgerSummary | null> {
+    if (!this.ready || !this.client) {
+      return null;
+    }
+    try {
+      const [balance, usage] = await Promise.all([
+        this.client.getBalance(),
+        this.client.getUsage({ limit: 100, kinds: ["charge"] })
+      ]);
+      const totalChargedBaseUnits = usage.entries.reduce(
+        (acc, entry) => acc + entry.amount,
+        0
+      );
+      return {
+        availableTokens: formatTokens(balance.available),
+        reservedTokens: formatTokens(balance.reserved),
+        chargeTxCount: usage.entries.length,
+        totalChargedTokens: formatTokens(totalChargedBaseUnits),
+        creditExhausted: balance.credit_exhausted
+      };
+    } catch (err) {
+      console.warn("[T3LiveGateway] Error leyendo balance/usage de T3N:", err);
+      return null;
+    }
+  }
+
+  private async ensureGuardiansMap(): Promise<void> {
+    if (this.guardiansMapReady) {
+      return;
+    }
+    const { tenantClient } = this.ensureReady();
+    const contractId = env.T3N_CONTRACT_ID ? Number(env.T3N_CONTRACT_ID) : null;
+    const acl =
+      contractId && Number.isFinite(contractId)
+        ? {
+            readers: { only: [contractId] },
+            writers: { only: [contractId] }
+          }
+        : {
+            readers: { only: [] as number[] },
+            writers: { only: [] as number[] }
+          };
+
+    try {
+      await tenantClient.maps.create({
+        tail: "guardians",
+        visibility: "private",
+        ...acl
+      });
+    } catch (err) {
+      if (!/already.?exists/i.test(String((err as Error).message))) {
+        throw err;
+      }
+    }
+    this.guardiansMapReady = true;
+  }
+
   private ensureReady(): {
     client: T3nClient;
     tenantClient: TenantClient;
@@ -214,25 +276,63 @@ export class T3LiveGateway implements IT3Gateway {
     return null;
   }
 
-  async createIdentity(alias: string): Promise<CreatedIdentityResult> {
-    const { tenantDid } = this.ensureReady();
-    const suffix = sha256Hex(`${tenantDid}:${alias}:${Date.now()}`).slice(0, 40);
-    return {
-      didT3n: `did:t3n:${suffix}`,
-      tenantIdHex: suffix,
-      creditsConsumed: 1.0
-    };
+  async createIdentity(_alias: string): Promise<CreatedIdentityResult> {
+    this.ensureReady();
+    if (!this.wasmComponent || !this.trustAnchor) {
+      throw new Error("T3LiveGateway sin WASM o TrustAnchor inicializado");
+    }
+
+    const keyBuf = randomBytes(32);
+    const ephemeralKey = `0x${keyBuf.toString("hex")}`;
+    const address = eth_get_address(ephemeralKey);
+    const ephemeralClient = new T3nClient({
+      wasmComponent: this.wasmComponent,
+      trustAnchor: this.trustAnchor,
+      handlers: {
+        EthSign: metamask_sign(address, undefined, ephemeralKey)
+      }
+    });
+
+    try {
+      await ephemeralClient.handshake();
+      const did = await ephemeralClient.authenticate(createEthAuthInput(address));
+      const didT3n = did.toString();
+      const tenantIdHex = didT3n.replace(/^did:t3n:/, "");
+      return {
+        didT3n,
+        tenantIdHex,
+        creditsConsumed: 1.0
+      };
+    } finally {
+      keyBuf.fill(0);
+      await ephemeralClient.signOut().catch(() => {});
+    }
   }
 
   async issueGuardianCredential(
     input: IssueGuardianCredentialInput
   ): Promise<IssueGuardianCredentialResult> {
-    this.ensureReady();
-    const digest = sha256Hex(
-      `${input.ownerDidT3n}:${input.contactDidT3n}:${input.aliasLabel}:${Date.now()}`
-    ).slice(0, 24);
+    const { tenantClient, tenantDid } = this.ensureReady();
+    await this.ensureGuardiansMap();
+
+    const issuedAt = new Date().toISOString();
+    const payload = {
+      schema: "cifrate.guardian.vc.v1",
+      type: "GUARDIANA_AUTORIZADA",
+      issuerDid: tenantDid,
+      ownerDid: input.ownerDidT3n,
+      subjectDid: input.contactDidT3n,
+      aliasLabel: input.aliasLabel,
+      issuedAt,
+      status: "VERIFIED"
+    };
+    const serialized = JSON.stringify(payload);
+    const vcReceiptId = `vc_t3n_${sha256Hex(serialized).slice(0, 24)}`;
+
+    await tenantClient.maps.entrySet("guardians", vcReceiptId, serialized);
+
     return {
-      vcReceiptId: `vc_live_${digest}`,
+      vcReceiptId,
       creditsConsumed: 1.5
     };
   }

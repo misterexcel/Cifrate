@@ -130,6 +130,28 @@ export default function ImpactDashboardPage() {
                   {metrics.t3Runtime.tenantDid}
                 </p>
               )}
+              {metrics.t3LiveLedger && (
+                <div className="mt-2 space-y-1 border-t border-emerald-500/20 pt-2 text-[11px] text-slate-300">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Saldo disponible en T3N:</span>
+                    <span className="font-mono font-semibold text-emerald-300">
+                      {metrics.t3LiveLedger.availableTokens} tokens
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Cargos reales en ledger:</span>
+                    <span className="font-mono text-slate-200">
+                      {metrics.t3LiveLedger.chargeTxCount} txs · {metrics.t3LiveLedger.totalChargedTokens} tokens
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Estado de crédito T3N:</span>
+                    <span className={metrics.t3LiveLedger.creditExhausted ? "text-rose-300" : "text-emerald-300"}>
+                      {metrics.t3LiveLedger.creditExhausted ? "Agotado" : "Activo"}
+                    </span>
+                  </div>
+                </div>
+              )}
             </section>
           </>
         )}
