@@ -13,3 +13,5 @@ contracts/*/target/
 Thumbs.db
 apps/web/android/**/build/
 apps/web/android/.gradle/
+*.tsbuildinfo
+.idea/

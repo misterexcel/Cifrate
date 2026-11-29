@@ -1,4 +1,4 @@
-const CACHE_NAME = "clima-santiago-v1";
+const CACHE_NAME = "clima-santiago-v2";
 const PRECACHE_URLS = ["/", "/manifest.json", "/icons/clima-icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -24,15 +24,29 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/_next/")
+  ) {
+    return;
+  }
+
+  // Navegaciones HTML: siempre Network-First para no servir hashes CSS viejos
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          return res;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match("/")))
+    );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then(
-      (cached) =>
-        cached ||
-        fetch(event.request).catch(() => caches.match("/"))
-    )
+    caches.match(event.request).then((cached) => cached || fetch(event.request))
   );
 });
