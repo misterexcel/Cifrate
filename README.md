@@ -2,6 +2,8 @@
 
 > **Hackatón:** Terminal 3 Build+Scale Agent Micro Grant (DoraHacks — cierre 24 de diciembre de 2026)  
 > **Contexto:** Santiago de Chile · PWA camuflada (**Clima Santiago**) + `.apk` Android (Capacitor)  
+> **Demo Web / PWA en vivo:** https://cifrate-nu.vercel.app  
+> **API Healthcheck (T3N Testnet live):** https://cifrate-api.onrender.com/health  
 > **Arquitectura detallada:** ver [`ARCHITECTURE_AND_PLAN.md`](./ARCHITECTURE_AND_PLAN.md)
 
 **Cifrate** es una aplicación móvil-primero orientada a la prevención de la violencia de género, acompañamiento de trayectos seguros (**Acompáñame**) y resguardo probatorio de evidencia digital con cifrado de extremo a extremo (E2EE), ejecución verificable dentro de enclaves hardware **Terminal 3 (T3N)** y mecanismos de protección física ante situaciones de coacción.
