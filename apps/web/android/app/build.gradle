@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+base {
+    archivesName = "cifrate-v1.0"
+}
+
 android {
     namespace "cl.cifrate.clima"
     compileSdk rootProject.ext.compileSdkVersion
