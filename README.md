@@ -102,7 +102,15 @@ npm run dev
 
 ---
 
-## 6. Compilación de APK Android (Capacitor)
+## 6. Móvil: iPhone (iOS) y APK Android (Capacitor)
+
+### Instalación en iPhone (iOS vía Safari)
+Por diseño de privacidad y seguridad física, la versión de iPhone funciona como **PWA optimizada para iOS** (con ícono PNG dedicado *Clima Santiago*, pantalla completa sin barra de Safari y soporte para *Dynamic Island / safe-areas*), evitando dejar historial de descarga en la App Store o cuentas familiares de iCloud:
+1. Abre **`https://cifrate-nu.vercel.app`** en **Safari** desde el iPhone.
+2. Toca el botón **Compartir** (cuadrado con flecha hacia arriba).
+3. Selecciona **Agregar a inicio** (*Add to Home Screen*) y confirma como **Clima Santiago**.
+
+### Compilación de APK Android (Capacitor)
 
 Para generar `apps/web/android/app/build/outputs/apk/debug/cifrate-v1.0-debug.apk`:
 

@@ -1,5 +1,11 @@
-const CACHE_NAME = "clima-santiago-v2";
-const PRECACHE_URLS = ["/", "/manifest.json", "/icons/clima-icon.svg"];
+const CACHE_NAME = "clima-santiago-v3";
+const PRECACHE_URLS = [
+  "/",
+  "/manifest.json",
+  "/icons/clima-icon.svg",
+  "/icons/apple-touch-icon.png",
+  "/icons/icon-192.png"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { CloudSun, Droplets, MapPin, RefreshCw, Sun, Wind } from "lucide-react";
+import { IosInstallBanner } from "./IosInstallBanner";
 import { PinPadModal } from "./PinPadModal";
 
 const COMMUNES = [
@@ -157,6 +158,8 @@ export function WeatherFacade() {
             ))}
           </div>
         </section>
+
+        <IosInstallBanner />
 
         <footer className="pb-4 text-center text-[11px] text-slate-500">
           Datos meteorológicos referenciales · Santiago, Chile (toca 3 veces la tarjeta superior para opciones de estación)

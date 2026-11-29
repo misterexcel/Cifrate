@@ -1,13 +1,27 @@
 {
+  "id": "/",
   "name": "Clima Santiago",
   "short_name": "Clima RM",
   "description": "Pronóstico meteorológico, índice UV y estaciones de la Región Metropolitana",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#020617",
   "theme_color": "#0f172a",
   "lang": "es-CL",
   "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/icons/clima-icon.svg",
       "sizes": "any",
