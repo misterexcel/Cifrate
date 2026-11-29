@@ -1,0 +1,15 @@
+node_modules/
+.git/
+.next/
+out/
+dist/
+.env
+.env.*
+!.env.example
+.evidence_blobs/
+apps/web/android/
+contracts/*/target/
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

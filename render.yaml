@@ -1,0 +1,52 @@
+databases:
+  - name: cifrate-db
+    databaseName: cifrate_db
+    user: cifrate
+    plan: free
+
+services:
+  - type: web
+    name: cifrate-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: T3_MODE
+        value: live
+      - key: T3_ENV
+        value: testnet
+      - key: EVIDENCE_STORAGE_DIR
+        value: /data/evidence_blobs
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cifrate-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: T3N_API_KEY
+        sync: false
+      - key: T3N_AGENT_API_KEY
+        sync: false
+      - key: T3N_CONTRACT_ID
+        sync: false
+
+  - type: web
+    name: cifrate-web
+    runtime: static
+    buildCommand: npm ci && npm run build:shared && npm run build:web
+    staticPublishPath: apps/web/out
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_QUICK_EXIT_URL
+        value: https://www.meteochile.gob.cl/
+      - key: NEXT_PUBLIC_APP_FACADE_NAME
+        value: Clima Santiago
