@@ -26,8 +26,10 @@ import type {
 } from "@cifrate/shared";
 import { getSessionToken } from "./session";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:4000";
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL?.trim().replace(/^["']|["']$/g, "") ||
+  "http://localhost:4000"
+).replace(/\/+$/, "");
 
 async function requestJson<T>(
   path: string,

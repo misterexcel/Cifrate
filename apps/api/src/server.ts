@@ -18,8 +18,16 @@ async function bootstrap(): Promise<void> {
     bodyLimit: 15 * 1024 * 1024
   });
 
+  const allowedOrigins = env.CORS_ORIGIN.split(",")
+    .map((item) =>
+      item.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "")
+    )
+    .filter(Boolean);
+
   await app.register(cors, {
-    origin: env.CORS_ORIGIN.split(",").map((item) => item.trim()),
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true
   });
 
