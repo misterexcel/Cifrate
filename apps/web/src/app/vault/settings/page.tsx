@@ -11,9 +11,12 @@ import {
   EyeOff,
   Fingerprint,
   LogOut,
-  ShieldCheck
+  MailCheck,
+  ShieldCheck,
+  Unlink
 } from "lucide-react";
 import type { CamouflagePreset, UserProfileResponse } from "@cifrate/shared";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
@@ -107,6 +110,54 @@ export default function VaultSettingsPage() {
     router.replace("/");
   }
 
+  async function handleLinkGoogle(idToken: string) {
+    setError(null);
+    setMessage(null);
+    setSaving(true);
+    try {
+      const res = await apiClient.linkGoogleAccount({ idToken });
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              linkedEmailMasked: res.linkedEmailMasked,
+              hasGoogleLinked: res.hasGoogleLinked
+            }
+          : prev
+      );
+      setMessage(
+        `Correo (${res.linkedEmailMasked}) asociado a tu did:t3n para recuperación.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo vincular cuenta Google"
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUnlinkGoogle() {
+    setError(null);
+    setMessage(null);
+    setSaving(true);
+    try {
+      await apiClient.unlinkGoogleAccount();
+      setProfile((prev) =>
+        prev
+          ? { ...prev, linkedEmailMasked: null, hasGoogleLinked: false }
+          : prev
+      );
+      setMessage("Cuenta de Google desvinculada. Tu did:t3n vuelve a modo anónimo.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo desvincular cuenta"
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <QuickExitBar />
@@ -182,6 +233,42 @@ export default function VaultSettingsPage() {
               </button>
             );
           })}
+        </section>
+
+        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-white">
+            <MailCheck className="h-4 w-4 text-teal-400" /> Cuenta de Google y Recuperación de DID
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            Asocia opcionalmente tu correo de Google para recuperar tu{" "}
+            <code>did:t3n</code> en otro teléfono. Solo guardamos un hash SHA-256 (cero correo en claro).
+          </p>
+
+          {profile?.hasGoogleLinked ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs">
+              <div>
+                <div className="font-semibold text-emerald-300">
+                  Asociado a Google
+                </div>
+                <div className="font-mono text-[11px] text-slate-300">
+                  {profile.linkedEmailMasked ?? "Correo verificado"}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleUnlinkGoogle()}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-rose-500/50 hover:text-rose-200"
+              >
+                <Unlink className="h-3.5 w-3.5" /> Desvincular
+              </button>
+            </div>
+          ) : (
+            <GoogleSignInButton
+              onCredential={handleLinkGoogle}
+              text="continue_with"
+            />
+          )}
         </section>
 
         <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">

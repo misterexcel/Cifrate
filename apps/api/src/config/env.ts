@@ -14,6 +14,7 @@ const envSchema = z
     T3N_TENANT_PRIVATE_KEY: z.string().optional().default(""),
     T3N_AGENT_API_KEY: z.string().optional().default(""),
     T3N_CONTRACT_ID: z.string().optional().default(""),
+    GOOGLE_CLIENT_ID: z.string().optional().default(""),
     EVIDENCE_STORAGE_DIR: z.string().default("./.evidence_blobs")
   })
   .superRefine((data, ctx) => {

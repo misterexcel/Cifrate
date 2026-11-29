@@ -9,9 +9,13 @@ import type {
   EmergencyEventDto,
   EmergencyOverviewResponse,
   EvidenceRecordDto,
+  GoogleAuthRequest,
+  GoogleAuthResponse,
   InviteContactRequest,
   InviteContactResponse,
   InvitePreviewResponse,
+  LinkGoogleRequest,
+  LinkGoogleResponse,
   RegisterDidRequest,
   RegisterDidResponse,
   SafeJourneyDto,
@@ -219,6 +223,34 @@ export const apiClient = {
       {
         method: "PATCH",
         body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  googleAuth(body: GoogleAuthRequest): Promise<GoogleAuthResponse> {
+    return requestJson<GoogleAuthResponse>("/api/auth/google", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+  },
+
+  linkGoogleAccount(body: LinkGoogleRequest): Promise<LinkGoogleResponse> {
+    return requestJson<LinkGoogleResponse>(
+      "/api/auth/link-google",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  unlinkGoogleAccount(): Promise<LinkGoogleResponse> {
+    return requestJson<LinkGoogleResponse>(
+      "/api/auth/link-google",
+      {
+        method: "DELETE"
       },
       true
     );

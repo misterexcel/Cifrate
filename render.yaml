@@ -37,6 +37,8 @@ services:
         sync: false
       - key: T3N_CONTRACT_ID
         sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
 
   - type: web
     name: cifrate-web
@@ -45,6 +47,8 @@ services:
     staticPublishPath: apps/web/out
     envVars:
       - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
         sync: false
       - key: NEXT_PUBLIC_QUICK_EXIT_URL
         value: https://www.meteochile.gob.cl/

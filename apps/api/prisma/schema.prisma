@@ -39,15 +39,18 @@ enum EvidenceType {
 }
 
 model User {
-  id               String           @id @default(cuid())
-  didT3n           String           @unique
-  tenantIdHex      String
-  aliasPublic      String           @default("Usuaria")
-  normalPinHash    String           // Hash scrypt (nunca PIN en claro)
-  duressPinHash    String           // Hash scrypt para PIN de coacción (nunca en claro)
-  camouflagePreset String           @default("CLIMA_SANTIAGO")
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  id                String           @id @default(cuid())
+  didT3n            String           @unique
+  tenantIdHex       String
+  aliasPublic       String           @default("Usuaria")
+  normalPinHash     String           // Hash scrypt (nunca PIN en claro)
+  duressPinHash     String           // Hash scrypt para PIN de coacción (nunca en claro)
+  camouflagePreset  String           @default("CLIMA_SANTIAGO")
+  googleSubHash     String?          @unique // Hash SHA-256 del sub OIDC de Google (nunca en claro)
+  emailHash         String?          @unique // Hash SHA-256 del correo verificado
+  linkedEmailMasked String?          // Versión enmascarada para mostrar en UI (ej. f***l@gmail.com)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   contacts      TrustedContact[]
   policies      AgentPolicy[]

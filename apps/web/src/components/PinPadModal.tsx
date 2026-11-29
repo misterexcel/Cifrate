@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, ShieldAlert, X } from "lucide-react";
+import { KeyRound, MailCheck, ShieldAlert, X } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { getSavedDid, saveSession } from "@/lib/session";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 interface PinPadModalProps {
   open: boolean;
@@ -23,6 +24,10 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
   const [aliasPublic, setAliasPublic] = useState("");
   const [normalPin, setNormalPin] = useState("");
   const [duressPin, setDuressPin] = useState("");
+  const [pendingGoogle, setPendingGoogle] = useState<{
+    idToken: string;
+    emailMasked: string;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +44,7 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
       });
 
       if (result.mode === "decoy") {
-        // PIN de coacción: cerrar silenciosamente manteniendo la fachada intacta
+        // PIN de coacción: cerrar silenciosamente manteniendo la pantalla neutra
         setPin("");
         onClose();
         return;
@@ -63,19 +68,69 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
     setError(null);
     setLoading(true);
     try {
-      const res = await apiClient.registerDid({
-        aliasPublic: aliasPublic.trim() || "Usuaria",
-        normalPin,
-        duressPin
-      });
-      saveSession(res.didT3n, res.sessionToken);
-      setDidInput(res.didT3n);
-      setNormalPin("");
-      setDuressPin("");
-      onClose();
-      router.push("/vault");
+      if (pendingGoogle) {
+        const res = await apiClient.googleAuth({
+          idToken: pendingGoogle.idToken,
+          aliasPublic: aliasPublic.trim() || "Usuaria",
+          normalPin,
+          duressPin
+        });
+        if (res.status === "authenticated") {
+          saveSession(res.didT3n, res.sessionToken);
+          setDidInput(res.didT3n);
+          setPendingGoogle(null);
+          setNormalPin("");
+          setDuressPin("");
+          onClose();
+          router.push("/vault");
+          return;
+        }
+      } else {
+        const res = await apiClient.registerDid({
+          aliasPublic: aliasPublic.trim() || "Usuaria",
+          normalPin,
+          duressPin
+        });
+        saveSession(res.didT3n, res.sessionToken);
+        setDidInput(res.didT3n);
+        setNormalPin("");
+        setDuressPin("");
+        onClose();
+        router.push("/vault");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error creando identidad DID");
+      setError(
+        err instanceof Error ? err.message : "Error creando identidad DID"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGoogleCredential(idToken: string) {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await apiClient.googleAuth({ idToken });
+      if (res.status === "authenticated") {
+        saveSession(res.didT3n, res.sessionToken);
+        setDidInput(res.didT3n);
+        setPendingGoogle(null);
+        onClose();
+        router.push("/vault");
+        return;
+      }
+
+      // Usuario nuevo con Google: pedir PIN Normal + PIN de Coacción
+      setPendingGoogle({ idToken, emailMasked: res.emailMasked });
+      if (!aliasPublic.trim()) {
+        setAliasPublic(res.suggestedAlias);
+      }
+      setTab("register");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error autenticando con Google"
+      );
     } finally {
       setLoading(false);
     }
@@ -86,10 +141,8 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
       <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-sky-400" />
-            <h3 className="text-sm font-semibold">
-              Acceso Estación Privada
-            </h3>
+            <KeyRound className="h-4 w-4 text-teal-400" />
+            <h3 className="text-sm font-semibold">Acceso Privado</h3>
           </div>
           <button
             type="button"
@@ -101,11 +154,21 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
           </button>
         </div>
 
+        <div className="mb-4 space-y-2.5">
+          <GoogleSignInButton onCredential={handleGoogleCredential} />
+          <div className="flex items-center gap-2 text-[10px] tracking-wider text-slate-500 uppercase">
+            <span className="h-px flex-1 bg-slate-800" />
+            <span>o acceso soberano sin correo</span>
+            <span className="h-px flex-1 bg-slate-800" />
+          </div>
+        </div>
+
         <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-800 p-1 text-xs font-medium">
           <button
             type="button"
             onClick={() => {
               setError(null);
+              setPendingGoogle(null);
               setTab("unlock");
             }}
             className={`rounded-lg py-2 transition ${
@@ -135,6 +198,23 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
         {error && (
           <div className="mb-3 rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
             {error}
+          </div>
+        )}
+
+        {pendingGoogle && tab === "register" && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-teal-500/40 bg-teal-950/30 px-3 py-2 text-[11px] text-teal-200">
+            <span className="inline-flex items-center gap-1.5">
+              <MailCheck className="h-4 w-4 shrink-0 text-teal-400" />
+              Google listo ({pendingGoogle.emailMasked}). Define tus PINs para crear tu did:t3n.
+            </span>
+            <button
+              type="button"
+              onClick={() => setPendingGoogle(null)}
+              className="text-slate-400 hover:text-white"
+              aria-label="Cancelar vinculación"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
 
@@ -228,7 +308,7 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
             <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-950/20 p-2.5 text-[11px] text-amber-200">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <span>
-                Si te obligan a abrir la app, usa el <strong>PIN de Coacción</strong>: la pantalla seguirá mostrando el clima mientras alerta en silencio.
+                Si te obligan a abrir la app, usa el <strong>PIN de Coacción</strong>: simulará una salida o pantalla normal mientras alerta en silencio.
               </span>
             </div>
             <button
@@ -236,7 +316,11 @@ export function PinPadModal({ open, onClose }: PinPadModalProps) {
               disabled={loading}
               className="w-full rounded-xl bg-teal-600 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-500 disabled:opacity-50"
             >
-              {loading ? "Creando did:t3n..." : "Crear Identidad Soberana"}
+              {loading
+                ? "Creando did:t3n..."
+                : pendingGoogle
+                  ? "Crear did:t3n y Asociar Google"
+                  : "Crear Identidad Soberana"}
             </button>
           </form>
         )}

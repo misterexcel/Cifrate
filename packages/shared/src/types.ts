@@ -76,7 +76,40 @@ export interface UserProfileResponse {
   camouflagePreset: string;
   contactsCount: number;
   verifiedContactsCount: number;
+  linkedEmailMasked?: string | null;
+  hasGoogleLinked?: boolean;
   createdAt: string;
+}
+
+export interface GoogleAuthRequest {
+  idToken: string;
+  aliasPublic?: string;
+  normalPin?: string;
+  duressPin?: string;
+}
+
+export type GoogleAuthResponse =
+  | {
+      status: "authenticated";
+      userId: string;
+      didT3n: string;
+      aliasPublic: string;
+      linkedEmailMasked: string;
+      sessionToken: string;
+    }
+  | {
+      status: "needs_pins";
+      suggestedAlias: string;
+      emailMasked: string;
+    };
+
+export interface LinkGoogleRequest {
+  idToken: string;
+}
+
+export interface LinkGoogleResponse {
+  linkedEmailMasked: string | null;
+  hasGoogleLinked: boolean;
 }
 
 export interface TrustedContactDto {
