@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Copy, Trash2, UserPlus } from "lucide-react";
 import type { InviteContactResponse, TrustedContactDto } from "@cifrate/shared";
 import { QuickExitBar } from "@/components/QuickExitBar";
+import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
 
 export default function CirclePage() {
@@ -76,7 +77,7 @@ export default function CirclePage() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <QuickExitBar />
 
-      <main className="mx-auto max-w-md space-y-4 px-4 py-5">
+      <main className="mx-auto max-w-md space-y-4 px-4 pb-24 pt-5">
         <div className="flex items-center gap-2">
           <Link
             href="/vault"
@@ -214,6 +215,8 @@ export default function CirclePage() {
           )}
         </section>
       </main>
+
+      <VaultNav />
     </div>
   );
 }

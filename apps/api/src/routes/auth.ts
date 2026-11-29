@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type {
+  CamouflagePreset,
   RegisterDidResponse,
   UnlockResponse,
   UserProfileResponse
@@ -53,7 +54,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         tenantIdHex: identity.tenantIdHex,
         aliasPublic,
         normalPinHash,
-        duressPinHash
+        duressPinHash,
+        camouflagePreset: "NONE"
       }
     });
 
@@ -187,5 +189,28 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     };
 
     return reply.code(200).send(profile);
+  });
+
+  app.patch("/api/auth/camouflage", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const schema = z.object({
+      camouflagePreset: z.enum(["NONE", "CLIMA_SANTIAGO", "CALCULADORA"])
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Preset de camuflaje inválido" });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: auth.userId },
+      data: { camouflagePreset: parsed.data.camouflagePreset },
+      select: { camouflagePreset: true }
+    });
+
+    return reply.code(200).send({
+      camouflagePreset: updated.camouflagePreset as CamouflagePreset
+    });
   });
 }

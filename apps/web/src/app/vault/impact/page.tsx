@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Cpu, Fingerprint, RefreshCw, ShieldCheck } from "lucide-react";
 import type { T3MetricsResponse } from "@cifrate/shared";
 import { QuickExitBar } from "@/components/QuickExitBar";
+import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
 
 export default function ImpactDashboardPage() {
@@ -33,7 +34,7 @@ export default function ImpactDashboardPage() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <QuickExitBar />
 
-      <main className="mx-auto max-w-md space-y-4 px-4 py-5">
+      <main className="mx-auto max-w-md space-y-4 px-4 pb-24 pt-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Link
@@ -156,6 +157,8 @@ export default function ImpactDashboardPage() {
           </>
         )}
       </main>
+
+      <VaultNav />
     </div>
   );
 }

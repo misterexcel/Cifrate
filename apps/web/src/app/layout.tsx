@@ -12,12 +12,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Clima Santiago — Pronóstico RM",
-  description: "Estado del tiempo, índice UV y estaciones meteorológicas en Santiago de Chile",
+  title: "Cifrate — Seguridad Personal en Enclaves TEE",
+  description:
+    "Seguridad personal soberana, trayectos Acompáñame, círculo de guardianas did:t3n y bóveda forense E2EE en Terminal 3.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    title: "Clima Santiago",
+    title: "Cifrate",
     statusBarStyle: "black-translucent"
   },
   formatDetection: {
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
     icon: [
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
-      { url: "/icons/clima-icon.svg", type: "image/svg+xml" }
+      { url: "/icons/cifrate-logo.svg", type: "image/svg+xml" }
     ],
     apple: [
       { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }

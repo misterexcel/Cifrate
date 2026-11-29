@@ -1,7 +1,8 @@
-const CACHE_NAME = "clima-santiago-v3";
+const CACHE_NAME = "cifrate-v4";
 const PRECACHE_URLS = [
   "/",
   "/manifest.json",
+  "/icons/cifrate-logo.svg",
   "/icons/clima-icon.svg",
   "/icons/apple-touch-icon.png",
   "/icons/icon-192.png"

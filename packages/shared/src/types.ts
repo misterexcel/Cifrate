@@ -13,6 +13,12 @@ export type EmergencyStatus = "TRIGGERED" | "DISPATCHED" | "RESOLVED";
 
 export type EvidenceType = "AUDIO" | "IMAGE" | "DOCUMENT";
 
+export type CamouflagePreset = "NONE" | "CLIMA_SANTIAGO" | "CALCULADORA";
+
+export interface UpdateCamouflageRequest {
+  camouflagePreset: CamouflagePreset;
+}
+
 export interface ChileHelpline {
   code: string;
   name: string;

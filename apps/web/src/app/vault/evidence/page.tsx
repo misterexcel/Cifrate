@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { EvidenceRecordDto, EvidenceType, ExecutionMode } from "@cifrate/shared";
 import { QuickExitBar } from "@/components/QuickExitBar";
+import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
 import { vibrateSilently } from "@/lib/native-bridge";
 import { encryptBufferAesGcm } from "@/lib/web-crypto";
@@ -154,7 +155,7 @@ export default function EvidenceVaultPage() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <QuickExitBar />
 
-      <main className="mx-auto max-w-md space-y-4 px-4 py-5">
+      <main className="mx-auto max-w-md space-y-4 px-4 pb-24 pt-5">
         <div className="flex items-center gap-2">
           <Link
             href="/vault"
@@ -293,6 +294,8 @@ export default function EvidenceVaultPage() {
           )}
         </section>
       </main>
+
+      <VaultNav />
     </div>
   );
 }

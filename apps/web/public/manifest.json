@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Clima Santiago",
-  "short_name": "Clima RM",
-  "description": "Pronóstico meteorológico, índice UV y estaciones de la Región Metropolitana",
+  "name": "Cifrate",
+  "short_name": "Cifrate",
+  "description": "Seguridad personal soberana, trayectos vigilados y bóveda forense E2EE en enclaves TEE",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -23,7 +23,7 @@
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/clima-icon.svg",
+      "src": "/icons/cifrate-logo.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

@@ -54,9 +54,9 @@ export function IosInstallBanner() {
       <div className="flex items-start gap-2.5">
         <Share className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
         <p className="leading-relaxed">
-          Instala <strong className="text-slate-100">Clima Santiago</strong> en tu iPhone: toca{" "}
+          Instala <strong className="text-slate-100">Cifrate</strong> en tu iPhone: toca{" "}
           <span className="font-medium text-sky-300">Compartir</span> y luego{" "}
-          <span className="font-medium text-sky-300">Agregar a inicio</span> para abrirla a pantalla completa.
+          <span className="font-medium text-sky-300">Agregar a inicio</span> para abrirla a pantalla completa sin dejar rastro en App Store.
         </p>
       </div>
       <button

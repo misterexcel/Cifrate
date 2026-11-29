@@ -3,6 +3,7 @@ import type {
   AcceptInviteResponse,
   ActiveJourneyResponse,
   AgentPolicyDto,
+  CamouflagePreset,
   CheckinJourneyRequest,
   CheckinJourneyResponse,
   EmergencyEventDto,
@@ -22,6 +23,7 @@ import type {
   TrustedContactDto,
   UnlockRequest,
   UnlockResponse,
+  UpdateCamouflageRequest,
   UserProfileResponse
 } from "@cifrate/shared";
 import { getSessionToken } from "./session";
@@ -207,5 +209,18 @@ export const apiClient = {
 
   getT3Metrics(): Promise<T3MetricsResponse> {
     return requestJson<T3MetricsResponse>("/api/metrics/t3");
+  },
+
+  updateCamouflagePreset(
+    body: UpdateCamouflageRequest
+  ): Promise<{ camouflagePreset: CamouflagePreset }> {
+    return requestJson<{ camouflagePreset: CamouflagePreset }>(
+      "/api/auth/camouflage",
+      {
+        method: "PATCH",
+        body: JSON.stringify(body)
+      },
+      true
+    );
   }
 };

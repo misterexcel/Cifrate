@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { LogOut } from "lucide-react";
 import { triggerQuickExit } from "@/lib/quick-exit";
+import { CifrateLogo } from "./CifrateLogo";
 
 export function QuickExitListener(): null {
   useEffect(() => {
@@ -21,9 +22,9 @@ export function QuickExitListener(): null {
 
 export function QuickExitBar() {
   return (
-    <div className="sticky top-0 z-50 flex items-center justify-between border-b border-slate-800 bg-slate-950/95 px-4 py-2.5 backdrop-blur">
+    <div className="sticky top-0 z-50 flex items-center justify-between border-b border-slate-800/90 bg-slate-950/95 px-4 py-2.5 backdrop-blur-md">
       <div className="flex items-center gap-2">
-        <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+        <CifrateLogo size={22} />
         <span className="text-xs font-semibold tracking-wide text-slate-200 uppercase">
           Cifrate · Espacio Protegido
         </span>

@@ -22,6 +22,7 @@ import type {
 } from "@cifrate/shared";
 import { ChileHelplinesCard } from "@/components/ChileHelplinesCard";
 import { QuickExitBar } from "@/components/QuickExitBar";
+import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
 import { clearEphemeralSession } from "@/lib/session";
 
@@ -115,7 +116,7 @@ export default function VaultHomePage() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <QuickExitBar />
 
-      <main className="mx-auto max-w-md space-y-4 px-4 py-5">
+      <main className="mx-auto max-w-md space-y-4 px-4 pb-24 pt-5">
         {error && (
           <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-xs text-rose-200">
             {error}
@@ -334,6 +335,8 @@ export default function VaultHomePage() {
 
         <ChileHelplinesCard />
       </main>
+
+      <VaultNav />
     </div>
   );
 }
