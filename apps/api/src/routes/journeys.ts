@@ -8,6 +8,7 @@ import type {
 import { requireAuth } from "../lib/auth-guard.js";
 import { verifyPin } from "../lib/crypto.js";
 import { prisma } from "../lib/prisma.js";
+import { dispatchEmergencyWhatsAppAlerts } from "../lib/whatsapp.js";
 import { getT3Gateway } from "../t3/index.js";
 
 const startSchema = z.object({
@@ -213,6 +214,21 @@ export async function journeyRoutes(app: FastifyInstance): Promise<void> {
           }
         })
       ]);
+
+      try {
+        await dispatchEmergencyWhatsAppAlerts({
+          userId: user.id,
+          ownerAlias: user.aliasPublic,
+          userDidT3n: user.didT3n,
+          triggerSource: "JOURNEY_DURESS_PIN",
+          isDuress: true,
+          t3InvokeId: invocation.t3InvokeId,
+          merkleRoot: invocation.merkleRoot,
+          logger: request.log
+        });
+      } catch (err) {
+        request.log.error({ err }, "Fallo despacho WhatsApp silencioso en journey DURESS");
+      }
 
       // Respuesta visual idéntica a llegada segura para proteger a la usuaria bajo coacción
       const decoyRes: CheckinJourneyResponse = {

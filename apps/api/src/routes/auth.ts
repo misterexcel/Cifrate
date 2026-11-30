@@ -12,6 +12,7 @@ import { requireAuth } from "../lib/auth-guard.js";
 import { hashPin, signSessionToken, verifyPin } from "../lib/crypto.js";
 import { verifyGoogleIdToken } from "../lib/google-auth.js";
 import { prisma } from "../lib/prisma.js";
+import { dispatchEmergencyWhatsAppAlerts } from "../lib/whatsapp.js";
 import { getT3Gateway } from "../t3/index.js";
 
 const pinSchema = z
@@ -135,6 +136,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           }
         })
       ]);
+
+      try {
+        await dispatchEmergencyWhatsAppAlerts({
+          userId: user.id,
+          ownerAlias: user.aliasPublic,
+          userDidT3n: user.didT3n,
+          triggerSource: "DURESS_PIN",
+          isDuress: true,
+          t3InvokeId: invocation.t3InvokeId,
+          merkleRoot: invocation.merkleRoot,
+          logger: request.log
+        });
+      } catch (err) {
+        request.log.error({ err }, "Fallo despacho WhatsApp silencioso en unlock DURESS");
+      }
 
       const decoyResponse: UnlockResponse = { mode: "decoy" };
       return reply.code(200).send(decoyResponse);

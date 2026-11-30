@@ -68,6 +68,9 @@ model TrustedContact {
   inviteExpiresAt DateTime
   contactDidT3n   String?
   aliasLabel      String
+  phoneCiphertext String?       // AES-256-GCM en backend (nunca texto plano)
+  phoneHash       String?       // SHA-256 del teléfono normalizado
+  phoneMasked     String?       // Versión enmascarada para UI (ej. +56 9 •••• 1234)
   vcReceiptId     String?
   status          ContactStatus @default(INVITED)
   createdAt       DateTime      @default(now())

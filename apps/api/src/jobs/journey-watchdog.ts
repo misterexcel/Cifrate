@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { prisma } from "../lib/prisma.js";
+import { dispatchEmergencyWhatsAppAlerts } from "../lib/whatsapp.js";
 import { getT3Gateway } from "../t3/index.js";
 
 const POLL_INTERVAL_MS = 15_000;
@@ -18,7 +19,7 @@ export function startJourneyWatchdog(logger: FastifyBaseLogger): () => void {
           expiresAt: { lte: now }
         },
         include: {
-          user: { select: { id: true, didT3n: true } }
+          user: { select: { id: true, didT3n: true, aliasPublic: true } }
         },
         take: 20
       });
@@ -77,6 +78,26 @@ export function startJourneyWatchdog(logger: FastifyBaseLogger): () => void {
           },
           "SafeJourney expirado -> escalado a Agent Command en TEE"
         );
+
+        if (journey.mode === "REAL") {
+          try {
+            await dispatchEmergencyWhatsAppAlerts({
+              userId: journey.user.id,
+              ownerAlias: journey.user.aliasPublic,
+              userDidT3n: journey.user.didT3n,
+              triggerSource: "JOURNEY_TIMEOUT",
+              isDuress: false,
+              t3InvokeId: invocation.t3InvokeId,
+              merkleRoot: invocation.merkleRoot,
+              logger
+            });
+          } catch (waErr) {
+            logger.error(
+              { err: waErr, journeyId: journey.id },
+              "Fallo despacho WhatsApp en timeout de trayecto"
+            );
+          }
+        }
       }
     } catch (err) {
       logger.error({ err }, "Error en journey-watchdog");

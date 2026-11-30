@@ -15,6 +15,12 @@ const envSchema = z
     T3N_AGENT_API_KEY: z.string().optional().default(""),
     T3N_CONTRACT_ID: z.string().optional().default(""),
     GOOGLE_CLIENT_ID: z.string().optional().default(""),
+    CONTACT_ENCRYPTION_KEY: z.string().optional().default(""),
+    WHATSAPP_MODE: z.enum(["auto", "cloud", "fallback"]).default("auto"),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(""),
+    WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
+    WHATSAPP_API_VERSION: z.string().default("v21.0"),
+    WHATSAPP_TEMPLATE_NAME: z.string().optional().default(""),
     EVIDENCE_STORAGE_DIR: z.string().default("./.evidence_blobs")
   })
   .superRefine((data, ctx) => {

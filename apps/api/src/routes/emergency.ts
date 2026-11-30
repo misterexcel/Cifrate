@@ -3,10 +3,15 @@ import { z } from "zod";
 import type {
   AgentPolicyDto,
   EmergencyEventDto,
-  EmergencyOverviewResponse
+  EmergencyOverviewResponse,
+  WhatsAppDispatchSummary
 } from "@cifrate/shared";
 import { requireAuth } from "../lib/auth-guard.js";
 import { prisma } from "../lib/prisma.js";
+import {
+  dispatchEmergencyWhatsAppAlerts,
+  getEffectiveWhatsAppMode
+} from "../lib/whatsapp.js";
 import { getT3Gateway } from "../t3/index.js";
 
 const savePolicySchema = z.object({
@@ -53,7 +58,8 @@ function toEventDto(
     merkleRoot: string | null;
     createdAt: Date;
   },
-  notifiedGuardiansCount?: number
+  notifiedGuardiansCount?: number,
+  whatsappDispatch?: WhatsAppDispatchSummary | null
 ): EmergencyEventDto {
   return {
     id: row.id,
@@ -63,6 +69,7 @@ function toEventDto(
     t3InvokeId: row.t3InvokeId,
     merkleRoot: row.merkleRoot,
     notifiedGuardiansCount,
+    whatsappDispatch: whatsappDispatch ?? null,
     createdAt: row.createdAt.toISOString()
   };
 }
@@ -91,7 +98,8 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
     const response: EmergencyOverviewResponse = {
       activePolicy: activePolicy ? toPolicyDto(activePolicy) : null,
       recentEvents: recentEvents.map((ev) => toEventDto(ev)),
-      verifiedGuardiansCount
+      verifiedGuardiansCount,
+      whatsappMode: getEffectiveWhatsAppMode()
     };
 
     return reply.code(200).send(response);
@@ -169,12 +177,18 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
       triggerSource: "PANIC_BUTTON"
     });
 
-    const verifiedGuardiansCount =
+    const [verifiedGuardiansCount, owner] =
       mode === "REAL"
-        ? await prisma.trustedContact.count({
-            where: { ownerId: auth.userId, status: "VERIFIED" }
-          })
-        : 0;
+        ? await Promise.all([
+            prisma.trustedContact.count({
+              where: { ownerId: auth.userId, status: "VERIFIED" }
+            }),
+            prisma.user.findUnique({
+              where: { id: auth.userId },
+              select: { aliasPublic: true }
+            })
+          ])
+        : [0, null];
 
     const event = await prisma.$transaction(async (tx) => {
       const createdEvent = await tx.emergencyEvent.create({
@@ -202,6 +216,26 @@ export async function emergencyRoutes(app: FastifyInstance): Promise<void> {
       return createdEvent;
     });
 
-    return reply.code(201).send(toEventDto(event, verifiedGuardiansCount));
+    let whatsappDispatch: WhatsAppDispatchSummary | null = null;
+    if (mode === "REAL") {
+      try {
+        whatsappDispatch = await dispatchEmergencyWhatsAppAlerts({
+          userId: auth.userId,
+          ownerAlias: owner?.aliasPublic ?? "Usuaria Cifrate",
+          userDidT3n: auth.didT3n,
+          triggerSource: "PANIC_BUTTON",
+          isDuress: false,
+          t3InvokeId: invocation.t3InvokeId,
+          merkleRoot: invocation.merkleRoot,
+          logger: request.log
+        });
+      } catch (err) {
+        request.log.error({ err }, "Fallo despacho WhatsApp en emergency/trigger");
+      }
+    }
+
+    return reply
+      .code(201)
+      .send(toEventDto(event, verifiedGuardiansCount, whatsappDispatch));
   });
 }

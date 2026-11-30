@@ -15,6 +15,16 @@ export type EvidenceType = "AUDIO" | "IMAGE" | "DOCUMENT";
 
 export type CamouflagePreset = "NONE" | "CLIMA_SANTIAGO" | "CALCULADORA";
 
+export type WhatsAppDeliveryMode = "cloud" | "fallback";
+
+export interface WhatsAppDispatchSummary {
+  mode: WhatsAppDeliveryMode;
+  attemptedCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  receiptIds: string[];
+}
+
 export interface UpdateCamouflageRequest {
   camouflagePreset: CamouflagePreset;
 }
@@ -118,6 +128,8 @@ export interface TrustedContactDto {
   contactDidT3n: string | null;
   vcReceiptId: string | null;
   status: ContactStatus;
+  hasWhatsapp: boolean;
+  phoneMasked: string | null;
   inviteExpiresAt: string;
   createdAt: string;
   verifiedAt: string | null;
@@ -125,15 +137,21 @@ export interface TrustedContactDto {
 
 export interface InviteContactRequest {
   aliasLabel: string;
+  guardianPhone?: string;
 }
 
 export interface InviteContactResponse {
   contactId: string;
   aliasLabel: string;
+  phoneMasked: string | null;
   inviteToken: string;
   invitePath: string;
   inviteExpiresAt: string;
   status: ContactStatus;
+}
+
+export interface UpdateContactPhoneRequest {
+  guardianPhone: string | null;
 }
 
 export interface InvitePreviewResponse {
@@ -145,6 +163,7 @@ export interface InvitePreviewResponse {
 export interface AcceptInviteRequest {
   token: string;
   guardianAlias?: string;
+  guardianPhone?: string;
 }
 
 export interface AcceptInviteResponse {
@@ -152,6 +171,7 @@ export interface AcceptInviteResponse {
   vcReceiptId: string;
   ownerAlias: string;
   aliasLabel: string;
+  phoneMasked: string | null;
   status: ContactStatus;
 }
 
@@ -183,6 +203,7 @@ export interface EmergencyEventDto {
   t3InvokeId: string | null;
   merkleRoot: string | null;
   notifiedGuardiansCount?: number;
+  whatsappDispatch?: WhatsAppDispatchSummary | null;
   createdAt: string;
 }
 
@@ -190,6 +211,7 @@ export interface EmergencyOverviewResponse {
   activePolicy: AgentPolicyDto | null;
   recentEvents: EmergencyEventDto[];
   verifiedGuardiansCount: number;
+  whatsappMode?: WhatsAppDeliveryMode;
 }
 
 export interface StartJourneyRequest {

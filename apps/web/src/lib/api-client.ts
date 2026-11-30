@@ -28,7 +28,9 @@ import type {
   UnlockRequest,
   UnlockResponse,
   UpdateCamouflageRequest,
-  UserProfileResponse
+  UpdateContactPhoneRequest,
+  UserProfileResponse,
+  WhatsAppDeliveryMode
 } from "@cifrate/shared";
 import { getSessionToken } from "./session";
 
@@ -87,8 +89,14 @@ export const apiClient = {
     return requestJson<UserProfileResponse>("/api/auth/me", {}, true);
   },
 
-  listCircle(): Promise<{ contacts: TrustedContactDto[] }> {
-    return requestJson<{ contacts: TrustedContactDto[] }>("/api/circle", {}, true);
+  listCircle(): Promise<{
+    contacts: TrustedContactDto[];
+    whatsappMode?: WhatsAppDeliveryMode;
+  }> {
+    return requestJson<{
+      contacts: TrustedContactDto[];
+      whatsappMode?: WhatsAppDeliveryMode;
+    }>("/api/circle", {}, true);
   },
 
   inviteContact(body: InviteContactRequest): Promise<InviteContactResponse> {
@@ -96,6 +104,20 @@ export const apiClient = {
       "/api/circle/invite",
       {
         method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  updateContactPhone(
+    contactId: string,
+    body: UpdateContactPhoneRequest
+  ): Promise<TrustedContactDto> {
+    return requestJson<TrustedContactDto>(
+      `/api/circle/${encodeURIComponent(contactId)}/phone`,
+      {
+        method: "PATCH",
         body: JSON.stringify(body)
       },
       true

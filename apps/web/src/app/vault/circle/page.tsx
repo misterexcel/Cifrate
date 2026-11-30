@@ -3,18 +3,50 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Copy, Trash2, UserPlus } from "lucide-react";
-import type { InviteContactResponse, TrustedContactDto } from "@cifrate/shared";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  MessageCircle,
+  Pencil,
+  Phone,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  X
+} from "lucide-react";
+import type {
+  InviteContactResponse,
+  TrustedContactDto,
+  WhatsAppDeliveryMode
+} from "@cifrate/shared";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
 
+function normalizePhoneForWaMe(raw: string): string {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.length === 9 && digits.startsWith("9")) {
+    digits = `56${digits}`;
+  } else if (digits.length === 10 && digits.startsWith("09")) {
+    digits = `56${digits.slice(1)}`;
+  }
+  return digits;
+}
+
 export default function CirclePage() {
   const router = useRouter();
   const [contacts, setContacts] = useState<TrustedContactDto[]>([]);
+  const [whatsappMode, setWhatsappMode] =
+    useState<WhatsAppDeliveryMode>("fallback");
   const [aliasLabel, setAliasLabel] = useState("");
+  const [guardianPhone, setGuardianPhone] = useState("");
   const [latestInvite, setLatestInvite] =
     useState<InviteContactResponse | null>(null);
+  const [latestInviteWaDigits, setLatestInviteWaDigits] = useState("");
+  const [editingPhoneId, setEditingPhoneId] = useState<string | null>(null);
+  const [editingPhoneValue, setEditingPhoneValue] = useState("");
+  const [savingPhoneId, setSavingPhoneId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,9 +55,15 @@ export default function CirclePage() {
     try {
       const data = await apiClient.listCircle();
       setContacts(data.contacts);
+      if (data.whatsappMode) {
+        setWhatsappMode(data.whatsappMode);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Error cargando círculo";
-      if (msg.toLowerCase().includes("sesión") || msg.toLowerCase().includes("autentic")) {
+      if (
+        msg.toLowerCase().includes("sesión") ||
+        msg.toLowerCase().includes("autentic")
+      ) {
         router.replace("/");
         return;
       }
@@ -42,16 +80,45 @@ export default function CirclePage() {
     setError(null);
     setLoading(true);
     try {
+      const trimmedPhone = guardianPhone.trim();
       const created = await apiClient.inviteContact({
-        aliasLabel: aliasLabel.trim()
+        aliasLabel: aliasLabel.trim(),
+        guardianPhone: trimmedPhone || undefined
       });
       setLatestInvite(created);
+      setLatestInviteWaDigits(
+        trimmedPhone ? normalizePhoneForWaMe(trimmedPhone) : ""
+      );
       setAliasLabel("");
+      setGuardianPhone("");
       await loadCircle();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error generando invitación");
+      setError(
+        err instanceof Error ? err.message : "Error generando invitación"
+      );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleSaveContactPhone(contactId: string, newPhone: string | null) {
+    setError(null);
+    setSavingPhoneId(contactId);
+    try {
+      await apiClient.updateContactPhone(contactId, {
+        guardianPhone: newPhone
+      });
+      setEditingPhoneId(null);
+      setEditingPhoneValue("");
+      await loadCircle();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo actualizar el número de WhatsApp"
+      );
+    } finally {
+      setSavingPhoneId(null);
     }
   }
 
@@ -65,10 +132,23 @@ export default function CirclePage() {
     }
   }
 
+  function getInviteFullUrl(invite: InviteContactResponse): string {
+    if (typeof window === "undefined") return invite.invitePath;
+    return `${window.location.origin}${invite.invitePath}`;
+  }
+
+  function buildWhatsAppInviteHref(invite: InviteContactResponse): string {
+    const fullUrl = getInviteFullUrl(invite);
+    const message = `Hola ${invite.aliasLabel}, te comparto un enlace personal para quedar como mi contacto de confianza en Cifrate (toma 10 segundos y no pide contraseña): ${fullUrl}`;
+    const base = latestInviteWaDigits
+      ? `https://wa.me/${latestInviteWaDigits}`
+      : "https://wa.me/";
+    return `${base}?text=${encodeURIComponent(message)}`;
+  }
+
   async function copyInviteUrl() {
     if (!latestInvite || typeof window === "undefined") return;
-    const fullUrl = `${window.location.origin}${latestInvite.invitePath}`;
-    await navigator.clipboard.writeText(fullUrl);
+    await navigator.clipboard.writeText(getInviteFullUrl(latestInvite));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -85,7 +165,7 @@ export default function CirclePage() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="text-base font-bold text-white">
               Círculo de Confianza
             </h1>
@@ -93,6 +173,24 @@ export default function CirclePage() {
               Invita 3 a 5 guardianas (cada una crea su did:t3n + VC)
             </p>
           </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-slate-300">
+            <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
+            Alertas automáticas WhatsApp:
+          </span>
+          <span
+            className={`rounded-full px-2 py-0.5 font-semibold ${
+              whatsappMode === "cloud"
+                ? "bg-emerald-500/20 text-emerald-300"
+                : "bg-sky-500/20 text-sky-300"
+            }`}
+          >
+            {whatsappMode === "cloud"
+              ? "Cloud API activa"
+              : "Modo fallback verificable"}
+          </span>
         </div>
 
         {error && (
@@ -108,53 +206,90 @@ export default function CirclePage() {
           <label className="block text-xs font-medium text-slate-300">
             Nueva invitación única (válida 24 hrs)
           </label>
-          <div className="flex gap-2">
+          <input
+            type="text"
+            required
+            minLength={2}
+            maxLength={40}
+            value={aliasLabel}
+            onChange={(e) => setAliasLabel(e.target.value)}
+            placeholder="Alias guardiana (ej. Hermana, Vale, Mamá)"
+            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-teal-500"
+          />
+
+          <div className="space-y-1">
             <input
-              type="text"
-              required
-              minLength={2}
-              maxLength={40}
-              value={aliasLabel}
-              onChange={(e) => setAliasLabel(e.target.value)}
-              placeholder="Ej. Hermana, Vale, Mamá"
-              className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-teal-500"
+              type="tel"
+              maxLength={30}
+              value={guardianPhone}
+              onChange={(e) => setGuardianPhone(e.target.value)}
+              placeholder="WhatsApp opcional (ej. +56 9 1234 5678)"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
             />
-            <button
-              type="submit"
-              disabled={loading || contacts.length >= 5}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-teal-500 disabled:opacity-50"
-            >
-              <UserPlus className="h-4 w-4" />
-              Invitar
-            </button>
+            <p className="flex items-center gap-1 text-[10px] text-slate-400">
+              <ShieldCheck className="h-3 w-3 shrink-0 text-teal-400" />
+              El teléfono se cifra con AES-256-GCM en servidor (Zero-Plaintext)
+              para alertas silenciosas.
+            </p>
           </div>
+
+          <button
+            type="submit"
+            disabled={loading || contacts.length >= 5}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-teal-500 disabled:opacity-50"
+          >
+            <UserPlus className="h-4 w-4" />
+            {loading ? "Generando invitación..." : "Crear invitación única"}
+          </button>
         </form>
 
         {latestInvite && (
-          <div className="space-y-2 rounded-2xl border border-teal-500/40 bg-teal-950/30 p-4">
-            <p className="text-xs font-semibold text-teal-200">
-              Enlace único para {latestInvite.aliasLabel}
-            </p>
+          <div className="space-y-2.5 rounded-2xl border border-teal-500/40 bg-teal-950/30 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-teal-200">
+                Enlace único para {latestInvite.aliasLabel}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLatestInvite(null);
+                  setLatestInviteWaDigits("");
+                }}
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                aria-label="Cerrar enlace generado"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
             <p className="break-all rounded-lg bg-slate-950 p-2 font-mono text-[11px] text-slate-300">
-              {typeof window !== "undefined"
-                ? `${window.location.origin}${latestInvite.invitePath}`
-                : latestInvite.invitePath}
+              {getInviteFullUrl(latestInvite)}
             </p>
-            <button
-              type="button"
-              onClick={copyInviteUrl}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5" /> Copiado
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" /> Copiar enlace
-                </>
-              )}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={buildWhatsAppInviteHref(latestInvite)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Enviar por WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => void copyInviteUrl()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-500"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Copiado
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" /> Copiar enlace
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         )}
 
@@ -168,50 +303,124 @@ export default function CirclePage() {
               Aún no agregas guardianas a tu círculo.
             </div>
           ) : (
-            contacts.map((contact) => (
-              <div
-                key={contact.id}
-                className="flex items-start justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3.5"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white">
-                      {contact.aliasLabel}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        contact.status === "VERIFIED"
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : "bg-amber-500/20 text-amber-300"
-                      }`}
-                    >
-                      {contact.status === "VERIFIED"
-                        ? "VERIFICADA VC"
-                        : "PENDIENTE"}
-                    </span>
+            contacts.map((contact) => {
+              const isEditing = editingPhoneId === contact.id;
+              return (
+                <div
+                  key={contact.id}
+                  className="space-y-2 rounded-2xl border border-slate-800 bg-slate-900 p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-white">
+                          {contact.aliasLabel}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            contact.status === "VERIFIED"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-amber-500/20 text-amber-300"
+                          }`}
+                        >
+                          {contact.status === "VERIFIED"
+                            ? "VERIFICADA VC"
+                            : "PENDIENTE"}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            contact.hasWhatsapp
+                              ? "bg-emerald-950 text-emerald-300 border border-emerald-500/30"
+                              : "bg-slate-800 text-slate-400"
+                          }`}
+                        >
+                          <Phone className="h-2.5 w-2.5" />
+                          {contact.phoneMasked ?? "Sin WhatsApp"}
+                        </span>
+                      </div>
+                      {contact.contactDidT3n && (
+                        <p className="truncate font-mono text-[11px] text-sky-300">
+                          {contact.contactDidT3n}
+                        </p>
+                      )}
+                      {contact.vcReceiptId && (
+                        <p className="truncate font-mono text-[11px] text-slate-400">
+                          VC: {contact.vcReceiptId}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isEditing) {
+                            setEditingPhoneId(null);
+                            setEditingPhoneValue("");
+                          } else {
+                            setEditingPhoneId(contact.id);
+                            setEditingPhoneValue("");
+                          }
+                        }}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-emerald-300"
+                        aria-label={`Configurar WhatsApp de ${contact.aliasLabel}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRevoke(contact.id)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-950/60 hover:text-rose-300"
+                        aria-label={`Revocar a ${contact.aliasLabel}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                  {contact.contactDidT3n && (
-                    <p className="truncate font-mono text-[11px] text-sky-300">
-                      {contact.contactDidT3n}
-                    </p>
-                  )}
-                  {contact.vcReceiptId && (
-                    <p className="truncate font-mono text-[11px] text-slate-400">
-                      VC: {contact.vcReceiptId}
-                    </p>
+
+                  {isEditing && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-2.5">
+                      <input
+                        type="tel"
+                        maxLength={30}
+                        value={editingPhoneValue}
+                        onChange={(e) => setEditingPhoneValue(e.target.value)}
+                        placeholder="+56 9 1234 5678"
+                        className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          savingPhoneId === contact.id ||
+                          !editingPhoneValue.trim()
+                        }
+                        onClick={() =>
+                          void handleSaveContactPhone(
+                            contact.id,
+                            editingPhoneValue.trim()
+                          )
+                        }
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      >
+                        Guardar
+                      </button>
+                      {contact.hasWhatsapp && (
+                        <button
+                          type="button"
+                          disabled={savingPhoneId === contact.id}
+                          onClick={() =>
+                            void handleSaveContactPhone(contact.id, null)
+                          }
+                          className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleRevoke(contact.id)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-950/60 hover:text-rose-300"
-                  aria-label={`Revocar a ${contact.aliasLabel}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))
+              );
+            })
           )}
         </section>
       </main>

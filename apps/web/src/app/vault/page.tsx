@@ -97,11 +97,20 @@ export default function VaultHomePage() {
         action: mode === "SIMULATION" ? "simulation_drill" : "notify_circle"
       });
       setLastReceipt(ev);
-      setStatusMessage(
-        mode === "SIMULATION"
-          ? "Simulacro ejecutado en enclave TEE (no se enviaron alertas reales)."
-          : `Emergencia REAL activada en enclave TEE (${ev.notifiedGuardiansCount ?? 0} guardianas verificadas en alcance).`
-      );
+      if (mode === "SIMULATION") {
+        setStatusMessage(
+          "Simulacro ejecutado en enclave TEE (no se enviaron alertas reales)."
+        );
+      } else {
+        const wa = ev.whatsappDispatch;
+        const waText =
+          wa && wa.attemptedCount > 0
+            ? ` · WhatsApp: ${wa.deliveredCount}/${wa.attemptedCount} notificadas (modo ${wa.mode})`
+            : " · Sin teléfonos WhatsApp vinculados aún";
+        setStatusMessage(
+          `Emergencia REAL activada en enclave TEE (${ev.notifiedGuardiansCount ?? 0} guardianas verificadas${waText}).`
+        );
+      }
       await loadData();
     } catch (err) {
       setError(

@@ -12,6 +12,7 @@ function InviteAcceptContent() {
 
   const [preview, setPreview] = useState<InvitePreviewResponse | null>(null);
   const [guardianAlias, setGuardianAlias] = useState("");
+  const [guardianPhone, setGuardianPhone] = useState("");
   const [accepted, setAccepted] = useState<AcceptInviteResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,7 +44,8 @@ function InviteAcceptContent() {
     try {
       const res = await apiClient.acceptInvite({
         token,
-        guardianAlias: guardianAlias.trim() || undefined
+        guardianAlias: guardianAlias.trim() || undefined,
+        guardianPhone: guardianPhone.trim() || undefined
       });
       setAccepted(res);
     } catch (err) {
@@ -100,6 +102,24 @@ function InviteAcceptContent() {
               />
             </div>
 
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">
+                Tu WhatsApp para alertas silenciosas (opcional)
+              </label>
+              <input
+                type="tel"
+                maxLength={30}
+                value={guardianPhone}
+                onChange={(e) => setGuardianPhone(e.target.value)}
+                placeholder="+56 9 1234 5678"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Se guarda cifrado (AES-256-GCM) solo para notificarte ante una
+                alerta real o de coacción.
+              </p>
+            </div>
+
             <button
               type="submit"
               disabled={submitting}
@@ -137,6 +157,14 @@ function InviteAcceptContent() {
                   {accepted.vcReceiptId}
                 </p>
               </div>
+              {accepted.phoneMasked && (
+                <div>
+                  <span className="text-slate-400">WhatsApp vinculado (cifrado):</span>
+                  <p className="font-mono text-emerald-300">
+                    {accepted.phoneMasked}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}
