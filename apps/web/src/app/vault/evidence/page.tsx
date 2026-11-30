@@ -10,6 +10,7 @@ import {
   Download,
   FileText,
   Lock,
+  MapPin,
   Mic,
   NotebookPen,
   Printer,
@@ -24,7 +25,12 @@ import {
   downloadForensicCertificateJson,
   openPrintableForensicPdf
 } from "@/lib/forensic-certificate";
-import { vibrateSilently } from "@/lib/native-bridge";
+import {
+  captureSecurePhotoBytes,
+  getCoarseLocation,
+  isNativePlatform,
+  vibrateSilently
+} from "@/lib/native-bridge";
 import { encryptBufferAesGcm } from "@/lib/web-crypto";
 
 const INCIDENT_CATEGORIES = [
@@ -52,6 +58,8 @@ export default function EvidenceVaultPage() {
   const [error, setError] = useState<string | null>(null);
   const [localKeys, setLocalKeys] = useState<Record<string, string>>({});
   const [localIvs, setLocalIvs] = useState<Record<string, string>>({});
+  const [nativeMode, setNativeMode] = useState(false);
+  const [locating, setLocating] = useState(false);
 
   // Bitácora de incidentes E2EE
   const [logOpen, setLogOpen] = useState(false);
@@ -82,6 +90,7 @@ export default function EvidenceVaultPage() {
   }, [router]);
 
   useEffect(() => {
+    setNativeMode(isNativePlatform());
     void loadEvidences();
   }, [loadEvidences]);
 
@@ -151,6 +160,34 @@ export default function EvidenceVaultPage() {
         ? "AUDIO"
         : "DOCUMENT";
     await encryptAndSeal(bytes, kind);
+  }
+
+  async function handleNativeSecureCamera() {
+    setError(null);
+    setFeedback(null);
+    const bytes = await captureSecurePhotoBytes();
+    if (!bytes) return;
+    await encryptAndSeal(
+      bytes,
+      "IMAGE",
+      `Foto capturada en RAM sin guardarse en galería, cifrada AES-256-GCM y sellada en TEE (${mode}).`
+    );
+  }
+
+  async function handleAttachApproxLocation() {
+    setLocating(true);
+    setError(null);
+    try {
+      const coords = await getCoarseLocation();
+      if (!coords) {
+        setError("No se pudo obtener ubicación aproximada (permiso denegado o GPS apagado).");
+        return;
+      }
+      setIncidentLocation(`Aprox. ${coords.lat}, ${coords.lng}`);
+      vibrateSilently(25);
+    } finally {
+      setLocating(false);
+    }
   }
 
   async function toggleAudioRecording() {
@@ -339,17 +376,29 @@ export default function EvidenceVaultPage() {
 
             <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-950 py-4 text-xs font-semibold text-slate-200 transition hover:border-indigo-400">
               <Camera className="h-5 w-5 text-teal-400" />
-              <span>{busy ? "Cifrando..." : "Foto / Archivo"}</span>
+              <span>{busy ? "Cifrando..." : nativeMode ? "Archivo / PDF" : "Foto / Archivo"}</span>
               <input
                 type="file"
                 accept="image/*,audio/*,application/pdf"
-                capture="environment"
+                capture={nativeMode ? undefined : "environment"}
                 disabled={busy || recording}
                 onChange={(e) => void handleFileCapture(e)}
                 className="hidden"
               />
             </label>
           </div>
+
+          {nativeMode && (
+            <button
+              type="button"
+              disabled={busy || recording}
+              onClick={() => void handleNativeSecureCamera()}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-teal-500/40 bg-teal-950/40 py-2.5 text-xs font-semibold text-teal-200 transition hover:bg-teal-900/50 disabled:opacity-50"
+            >
+              <Camera className="h-4 w-4 text-teal-300" />
+              Cámara Segura (RAM · sin guardar en galería)
+            </button>
+          )}
 
           <button
             type="button"
@@ -391,14 +440,26 @@ export default function EvidenceVaultPage() {
                   <label className="mb-1 block text-[11px] text-slate-400">
                     Comuna / Lugar (opcional)
                   </label>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={incidentLocation}
-                    onChange={(e) => setIncidentLocation(e.target.value)}
-                    placeholder="Ej. Providencia, Santiago"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-teal-500"
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={incidentLocation}
+                      onChange={(e) => setIncidentLocation(e.target.value)}
+                      placeholder="Ej. Providencia, Santiago"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-teal-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={locating || busy}
+                      onClick={() => void handleAttachApproxLocation()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-[11px] font-semibold text-teal-300 hover:bg-slate-800 disabled:opacity-50"
+                      title="Adjuntar ubicación aproximada"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      {locating ? "..." : "GPS"}
+                    </button>
+                  </div>
                 </div>
               </div>
 
