@@ -21,9 +21,11 @@ Using a single **`did:t3n`** sovereign identity (created passwordlessly or linke
   * **Family & Friends (`max 15`):** `MIEMBRO_FAMILIA` VCs + one-tap `"Arrived safely"` check-ins.
   * **Neighbors & Communities (`max 100`):** Reusable group **QR codes** (generated 100% locally) + `VECINO_VERIFICADO` VCs + TEE-sealed community alerts.
   * **Sports Clubs & DAOs (`max 250`):** Reusable group QR + `SOCIO_CLUB_DAO` VCs + official notices, TEE-sealed meeting minutes, and verifiable polls.
-  * **Enterprise & Compliance (`max 500`):** Every Space provisions its own **Sovereign Space DID (`spaceDidT3n`)** as VC issuer (`COLABORADOR_VERIFICADO`), combining **Zero-Knowledge Anonymous Whistleblowing** (`WHISTLEBLOW`, ref. Ley Karin — visible only to `OWNER`/`ADMIN`, stripping `authorUserId` from DB while proving membership via TEE), field check-ins, and `ADMIN` role management.
+  * **Enterprise & Compliance (`max 500`):** Every Space provisions its own **Sovereign Space DID (`spaceDidT3n`)** as VC issuer (`COLABORADOR_VERIFICADO`), combining **Zero-Knowledge Anonymous Whistleblowing** (`WHISTLEBLOW`, ref. Ley Karin — visible only to `OWNER`/`ADMIN`, stripping `authorUserId` from DB while proving membership via TEE) with a TEE-sealed **Case Management Tray** (`RECEIVED` → `IN_REVIEW` → `RESOLVED`), field check-ins, and `ADMIN` role management.
+* **Full `OWNER` Space Governance (`/vault/spaces` & `/join`):** `OWNER`s can edit Space metadata & capacity limits (`PATCH /api/spaces/:spaceId`), revoke compromised QRs/invites with one click, search/filter verified members, transfer `OWNER` ownership to an `ADMIN`, or safely delete non-primary Spaces. In `/join`, QR invitees can optionally create a PIN-protected Cifrate account in **1 step** to jump straight into their Space and VC Wallet.
 * **Verifiable Credential Wallet (`/vault/credentials`) & Public VC/Space DID Verifier (`/verify`):** Users can view their `did:t3n` and Space VCs with scannable verification QR codes, and any third party can validate VCs (`VERIFIED` / `REVOKED`) or resolve a `spaceDidT3n` publicly in Zero-Knowledge mode.
-* **Discreet Web Push Notifications (`VAPID` + PWA Service Worker):** Instant lock-screen-safe alerts for confidential whistleblows (`OWNER`/`ADMIN` only), neighbor alerts, and family check-ins, configurable in `/vault/settings`.
+* **Discreet Web Push Notifications (`VAPID` + PWA Service Worker):** Instant lock-screen-safe alerts for `REAL`/`DURESS` emergencies, `JOURNEY_TIMEOUT` escalations, confidential whistleblows (`OWNER`/`ADMIN` only), neighbor alerts, and family check-ins, configurable in `/vault/settings`.
+* **100% Bilingual Vault (`ES / EN`):** Auto-detected browser localization with persistent `ES / EN` & `CL / Global` selectors across the landing page, legal pages, `/verify`, `/join`, and every Vault screen.
 * **Forensic E2EE Vault & `/verify`:** Audio, photo (`saveToGallery: false` on Android Capacitor), and incident logs encrypted in **browser RAM (`AES-256-GCM`)**, persisted as opaque `BYTEA` `.enc` blobs in PostgreSQL, exportable as **printable PDF + verifiable JSON** certificates, decryptable locally in RAM, and publicly verifiable without login at **`/verify`**.
 * **2-Minute Guided Drill (`/vault/drill`):** Safe `SIMULATION`-mode walkthrough executing real T3N `createIdentity`, `fanOutGrant`, `invoke()`, `sealEvidenceHash`, and `/api/evidence/verify` without alerting real contacts.
 
@@ -85,7 +87,7 @@ Cifrate/
 │   ├── src/app/verify/             # Verificador público Zero-Knowledge (Sellos TEE + VCs / Space DIDs)
 │   ├── src/app/vault/drill/        # Simulacro Guiado de 2 minutos (/vault/drill)
 │   ├── src/app/privacy & terms/    # Páginas legales bilingües (/privacy y /terms)
-│   └── android/                    # Proyecto Android Gradle (cifrate-v3.0-debug.apk)
+│   └── android/                    # Proyecto Android Gradle (cifrate-v3.1-debug.apk)
 ├── contracts/cifrate-safety-tee/   # Contrato Rust WASM (wasm32-wasip2) para enclave T3N
 ├── docker-compose.yml              # PostgreSQL 16 local (puerto 5433)
 └── render.yaml                     # Blueprint de despliegue público (DB + API Docker + Web Static)
@@ -125,7 +127,7 @@ npm run dev
 ## 6. Guía Rápida para Evaluadores / Jueces (DoraHacks)
 
 1. **Onboarding & Simulacro Guiado (`/vault/drill`):** Entra desde `/` creando un `did:t3n` (o con Google OIDC) y ejecuta el **Simulacro Guiado de 2 min** (4 pasos en modo `SIMULATION` sin disparar alertas reales).
-2. **Ecosistema Multi-Espacio + Empresas + Wallet VC (`/vault/spaces` → `/join` → `/vault/credentials`):** Crea un espacio **Familia**, **Vecinos**, **Club/DAO** o **Empresas / Cumplimiento** (con canal confidencial `WHISTLEBLOW` en Modo Anónimo Verificable y roles `ADMIN`), genera un **código QR grupal** para emitir nuevas identidades `did:t3n` + VCs en segundos y verifica cualquier credencial o `spaceDidT3n` vía QR en **`/verify?tab=credential`**.
+2. **Ecosistema Multi-Espacio + Admin `OWNER` + Wallet VC (`/vault/spaces` → `/join` → `/vault/credentials`):** Crea un espacio **Familia**, **Vecinos**, **Club/DAO** o **Empresas / Cumplimiento** (con denuncias confidenciales `WHISTLEBLOW`, bandeja de estados `RECEIVED`/`IN_REVIEW`/`RESOLVED` sellada en TEE, buscador de miembros y panel **Administrar Espacio** para `OWNER`), genera un **QR grupal**, únete creando cuenta opcional en 1 paso desde `/join` y valida cualquier VC o `spaceDidT3n` en **`/verify?tab=credential`**.
 3. **Círculo de Protección + WhatsApp (`/vault/circle` → `/invite`):** Invita guardianas con enlace 1-toque `wa.me` y teléfono cifrado AES-256-GCM.
 4. **Acompáñame & PIN de Coacción (`/vault/journey`):** Prueba cerrar un trayecto con PIN normal vs. PIN de coacción (`DURESS`) y revisa el escalamiento automático del *watchdog* (`journey-watchdog.ts`).
 5. **Bóveda Forense + Descifrado RAM + `/verify`:** Registra una bitácora o audio en RAM (`/vault/evidence`), exporta **PDF / JSON**, descárgalo en `.enc`, descífralo en RAM y compruébalo en **`/verify`**.
@@ -136,7 +138,7 @@ npm run dev
 ## 7. Móvil: iPhone (iOS PWA) y APK Android (`Capacitor 7`)
 
 * **iPhone (Safari PWA):** Abre `https://cifrate-nu.vercel.app` → *Compartir* → *Agregar a inicio* (sin historial en App Store; incluye soporte Web Push PWA en iOS 16.4+).
-* **Android APK (`cifrate-v3.0-debug.apk`):** `10,254,531` bytes · `SHA-256`: `22F84E26E5C9D6511A46D5C7EAD6A7DBE1C5E306C24AB8AB10B1777C6B32D781`. Integra `@capacitor/camera` (`saveToGallery: false`), `@capacitor/geolocation` y `@capacitor/haptics`.
+* **Android APK (`cifrate-v3.1-debug.apk`):** `10,261,317` bytes · `SHA-256`: `6C7F1E6528AAAF2E9E3E70AB6972F98DB190F095B05B26FC46D2924E6AAC621F`. Integra `@capacitor/camera` (`saveToGallery: false`), `@capacitor/geolocation` y `@capacitor/haptics`.
 
 ```powershell
 $env:NEXT_PUBLIC_API_URL = "https://cifrate-api.onrender.com"
@@ -149,7 +151,7 @@ cd apps\web\android
 
 ---
 
-## 8. Roadmap Próxima Etapa (Fase 5 — Despliegue Comercial)
+## 8. Roadmap Próxima Etapa (Bloque 5.4 — Activación Comercial WhatsApp Live)
 
 * **Meta WhatsApp Cloud API Live (Producción abierta):** activación con eSIM prepago chilena (`+56 9`) dedicada, aprobación de plantilla oficial `cifrate_alerta_emergencia`, token permanente de System User en Meta Business y cambio de estado de la App de Meta a **Live / En producción**.
-* **VAPID en Producción + Releases `v3.0.0`:** configurar `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en Render y adjuntar `cifrate-v3.0-debug.apk` al Release `v3.0.0` en GitHub.
+* **Publicación Release `v3.1.0` en GitHub:** adjuntar `cifrate-v3.1-debug.apk` al Release `v3.1.0` en GitHub y activar las variables `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en Render.
