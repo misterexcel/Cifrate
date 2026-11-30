@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { PwaRegister } from "@/components/PwaRegister";
 import { QuickExitListener } from "@/components/QuickExitBar";
+import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -70,9 +71,11 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen font-sans antialiased">
-        <PwaRegister />
-        <QuickExitListener />
-        {children}
+        <I18nProvider>
+          <PwaRegister />
+          <QuickExitListener />
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

@@ -18,10 +18,16 @@ import {
   Users,
   X
 } from "lucide-react";
-import { CHILE_HELPLINES, type T3MetricsResponse } from "@cifrate/shared";
+import {
+  CHILE_HELPLINES,
+  GLOBAL_HELPLINES,
+  type T3MetricsResponse
+} from "@cifrate/shared";
 import { apiClient } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n";
 import { getSessionToken } from "@/lib/session";
 import { IosInstallBanner } from "./IosInstallBanner";
+import { LanguageToggle } from "./LanguageToggle";
 import { PinPadModal } from "./PinPadModal";
 
 type PhoneTab = "vault" | "journey" | "camouflage";
@@ -75,11 +81,13 @@ const SCENARIOS = [
 
 export function LandingPage() {
   const router = useRouter();
+  const { t, region, setRegion } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
   const [metrics, setMetrics] = useState<T3MetricsResponse | null>(null);
   const [phoneTab, setPhoneTab] = useState<PhoneTab>("vault");
   const [simMode, setSimMode] = useState<"SIMULATION" | "REAL">("SIMULATION");
   const [disguisePreview, setDisguisePreview] = useState<"clima" | "calc">("clima");
+  const helplines = region === "CL" ? CHILE_HELPLINES : GLOBAL_HELPLINES;
 
   useEffect(() => {
     void apiClient
@@ -107,13 +115,23 @@ export function LandingPage() {
             <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" />
             <span>
               {metrics?.t3Runtime.ready
-                ? `Enclave T3N operativo (${metrics.t3Runtime.env})`
-                : "Red Terminal 3 Testnet · Chile"}
+                ? t(
+                    `Enclave T3N operativo (${metrics.t3Runtime.env})`,
+                    `T3N Enclave live (${metrics.t3Runtime.env})`
+                  )
+                : t(
+                    "Red Terminal 3 Testnet · Global",
+                    "Terminal 3 Testnet · Global"
+                  )}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="text-slate-400">Ayuda inmediata Chile:</span>
-            {CHILE_HELPLINES.map((line) => (
+            <span className="text-slate-400">
+              {region === "CL"
+                ? t("Ayuda inmediata Chile:", "Chile Emergency:")
+                : t("Ayuda inmediata Global:", "Global Emergency:")}
+            </span>
+            {helplines.map((line) => (
               <a
                 key={line.code}
                 href={line.telHref}
@@ -126,6 +144,13 @@ export function LandingPage() {
                 </span>
               </a>
             ))}
+            <button
+              type="button"
+              onClick={() => setRegion(region === "CL" ? "GLOBAL" : "CL")}
+              className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300 hover:border-teal-400 hover:text-white"
+            >
+              {region === "CL" ? "CL ⇄ Global" : "Global ⇄ CL"}
+            </button>
           </div>
         </div>
       </div>
@@ -149,39 +174,42 @@ export function LandingPage() {
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-7 text-xs font-semibold text-slate-600 md:flex">
+          <nav className="hidden items-center gap-6 text-xs font-semibold text-slate-600 md:flex">
             <a href="#por-que" className="transition hover:text-[#0B1220]">
-              Por qué Cifrate
+              {t("Por qué Cifrate", "Why Cifrate")}
             </a>
             <a href="#enclave" className="transition hover:text-[#0B1220]">
-              Enclave Terminal 3
+              {t("Enclave Terminal 3", "Terminal 3 TEE")}
             </a>
             <a href="#escenarios" className="transition hover:text-[#0B1220]">
-              Escenarios
+              {t("Escenarios", "Use Cases")}
             </a>
             <Link
               href="/verify"
               className="transition hover:text-[#0B1220]"
             >
-              Verificar Sello
+              {t("Verificar Sello", "Verify Seal")}
             </Link>
             <Link
               href="/vault/impact"
               className="inline-flex items-center gap-1 text-teal-800 transition hover:text-teal-600"
             >
-              Tracción T3
+              {t("Tracción T3", "T3 Traction")}
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </nav>
 
-          <button
-            type="button"
-            onClick={handleEnterApp}
-            className="inline-flex items-center gap-2 rounded-full bg-[#0B1220] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-95"
-          >
-            Entrar a Cifrate
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-2.5">
+            <LanguageToggle variant="light" />
+            <button
+              type="button"
+              onClick={handleEnterApp}
+              className="inline-flex items-center gap-2 rounded-full bg-[#0B1220] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-95"
+            >
+              {t("Entrar a Cifrate", "Launch Cifrate")}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -193,21 +221,30 @@ export function LandingPage() {
             <div className="space-y-7 lg:col-span-7">
               <div className="inline-flex items-center gap-2.5 rounded-full border border-slate-300/80 bg-white px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-slate-700 shadow-2xs">
                 <span className="h-2 w-2 rounded-full bg-teal-600" />
-                Santiago de Chile · Web, iPhone Safari y Android APK
+                {t(
+                  "Ecosistema Soberano · Protección, Familia, Vecinos y Clubes/DAOs",
+                  "Sovereign Ecosystem · Protection, Family, Neighbors & Clubs/DAOs"
+                )}
               </div>
 
               <h1 className="font-serif text-4xl font-semibold leading-[1.08] tracking-tight text-[#0B1220] sm:text-5xl lg:text-[3.5rem]">
-                Seguridad que no deja rastro.{" "}
+                {t(
+                  "Seguridad que no deja rastro. ",
+                  "Safety without a trace. "
+                )}
                 <span className="italic text-teal-800">
-                  Evidencia que nadie puede borrar.
+                  {t(
+                    "Evidencia y círculos que nadie puede borrar.",
+                    "Evidence and circles no one can erase."
+                  )}
                 </span>
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                Una herramienta diseñada para situaciones reales de riesgo y
-                violencia de género en Chile: acompaña tus trayectos, cifra
-                pruebas directamente en memoria RAM y responde incluso bajo
-                coacción usando enclaves confidenciales{" "}
+                {t(
+                  "Ecosistema de confianza verificable nacido en Chile para el mundo: resguardo personal ante riesgo o coacción, acompañamiento de trayectos, bóveda E2EE en RAM y espacios verificados para familia, vecinos, clubes y DAOs sobre ",
+                  "Global verifiable-trust ecosystem born in Chile: personal safety under duress, live journey check-ins, in-RAM E2EE forensic vault, and verified spaces for families, neighbors, clubs, and DAOs powered by "
+                )}
                 <span className="font-semibold text-[#0B1220]">Terminal 3</span>.
               </p>
 
@@ -217,7 +254,7 @@ export function LandingPage() {
                   onClick={handleEnterApp}
                   className="inline-flex items-center gap-2.5 rounded-full bg-teal-800 px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-teal-900/15 transition hover:bg-teal-700 active:scale-95"
                 >
-                  Abrir la aplicación
+                  {t("Abrir la aplicación", "Open App")}
                   <ArrowRight className="h-4 w-4" />
                 </button>
 
@@ -226,7 +263,7 @@ export function LandingPage() {
                   className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#0B1220] transition hover:border-slate-400 hover:bg-slate-50"
                 >
                   <BarChart3 className="h-4 w-4 text-teal-700" />
-                  Ver métricas T3 en vivo
+                  {t("Ver métricas T3 en vivo", "Live T3 Metrics")}
                 </Link>
               </div>
 
@@ -790,17 +827,32 @@ export function LandingPage() {
               </div>
             </div>
 
-            {/* Tarjeta Líneas de Emergencia Chile */}
+            {/* Tarjeta Líneas de Emergencia */}
             <div className="rounded-3xl border border-slate-200 bg-white p-7 lg:col-span-5">
-              <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-rose-700 uppercase">
-                <Phone className="h-4 w-4" /> Red de Ayuda Oficial · Chile
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-rose-700 uppercase">
+                  <Phone className="h-4 w-4" />{" "}
+                  {region === "CL"
+                    ? t("Red de Ayuda Oficial · Chile", "Official Helplines · Chile")
+                    : t("Líneas de Emergencia · Global", "Emergency Lines · Global")}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRegion(region === "CL" ? "GLOBAL" : "CL")}
+                  className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-teal-700 hover:text-[#0B1220]"
+                >
+                  {region === "CL" ? "CL ⇄ Global" : "Global ⇄ CL"}
+                </button>
               </div>
               <p className="mt-1.5 text-xs text-slate-500">
-                Llamada directa en un toque incluso sin iniciar sesión.
+                {t(
+                  "Llamada directa en un toque incluso sin iniciar sesión.",
+                  "One-tap direct call even without signing in."
+                )}
               </p>
 
               <div className="mt-4 grid grid-cols-2 gap-2.5">
-                {CHILE_HELPLINES.map((line) => (
+                {helplines.map((line) => (
                   <a
                     key={line.code}
                     href={line.telHref}
@@ -836,19 +888,31 @@ export function LandingPage() {
               className="h-7 w-7 rounded-lg border border-slate-200 object-cover"
             />
             <span className="text-xs font-semibold text-slate-600">
-              Cifrate · Seguridad Personal Soberana en Terminal 3 TEE · Santiago, Chile
+              {t(
+                "Cifrate · Ecosistema Soberano en Terminal 3 TEE · Santiago, Chile",
+                "Cifrate · Sovereign Ecosystem on Terminal 3 TEE · Built in Chile"
+              )}
             </span>
           </div>
-          <div className="flex items-center gap-5 text-xs font-semibold text-slate-500">
+          <div className="flex flex-wrap items-center gap-5 text-xs font-semibold text-slate-500">
+            <Link href="/verify" className="hover:text-[#0B1220]">
+              {t("Verificar", "Verify")}
+            </Link>
+            <Link href="/privacy" className="hover:text-[#0B1220]">
+              {t("Privacidad", "Privacy")}
+            </Link>
+            <Link href="/terms" className="hover:text-[#0B1220]">
+              {t("Términos", "Terms")}
+            </Link>
             <Link href="/vault/impact" className="hover:text-[#0B1220]">
-              Métricas T3
+              {t("Métricas T3", "T3 Metrics")}
             </Link>
             <button
               type="button"
               onClick={handleEnterApp}
               className="hover:text-[#0B1220]"
             >
-              Entrar a la App
+              {t("Entrar a la App", "Open App")}
             </button>
           </div>
         </div>

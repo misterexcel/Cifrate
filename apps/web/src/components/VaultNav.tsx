@@ -3,25 +3,47 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Camera, Compass, Home, Settings, Users } from "lucide-react";
-
-const TABS = [
-  { href: "/vault", label: "Inicio", icon: Home, exact: true },
-  { href: "/vault/circle", label: "Círculo", icon: Users, exact: false },
-  { href: "/vault/journey", label: "Trayecto", icon: Compass, exact: false },
-  { href: "/vault/evidence", label: "Bóveda", icon: Camera, exact: false },
-  { href: "/vault/settings", label: "Ajustes", icon: Settings, exact: false }
-];
+import { useI18n } from "@/lib/i18n";
 
 export function VaultNav() {
   const pathname = usePathname() || "/vault";
+  const { t } = useI18n();
+
+  const tabs = [
+    { href: "/vault", label: t("Inicio", "Home"), icon: Home, exact: true },
+    {
+      href: "/vault/circle",
+      label: t("Círculo", "Circle"),
+      icon: Users,
+      exact: false
+    },
+    {
+      href: "/vault/journey",
+      label: t("Trayecto", "Journey"),
+      icon: Compass,
+      exact: false
+    },
+    {
+      href: "/vault/evidence",
+      label: t("Bóveda", "Vault"),
+      icon: Camera,
+      exact: false
+    },
+    {
+      href: "/vault/settings",
+      label: t("Ajustes", "Settings"),
+      icon: Settings,
+      exact: false
+    }
+  ];
 
   return (
     <nav
-      aria-label="Navegación Cifrate"
+      aria-label={t("Navegación Cifrate", "Cifrate Navigation")}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800/90 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
     >
       <div className="mx-auto grid max-w-md grid-cols-5">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = tab.exact
             ? pathname === tab.href || pathname === `${tab.href}/`

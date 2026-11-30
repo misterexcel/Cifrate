@@ -28,3 +28,30 @@ export const CHILE_HELPLINES: readonly ChileHelpline[] = [
     telHref: "tel:149"
   }
 ] as const;
+
+export const GLOBAL_HELPLINES: readonly ChileHelpline[] = [
+  {
+    code: "911",
+    name: "Emergency Services",
+    description: "Police, fire & medical emergency",
+    telHref: "tel:911"
+  },
+  {
+    code: "112",
+    name: "International Emergency",
+    description: "EU / GSM global emergency number",
+    telHref: "tel:112"
+  },
+  {
+    code: "988",
+    name: "Crisis Lifeline",
+    description: "24/7 confidential crisis & support",
+    telHref: "tel:988"
+  },
+  {
+    code: "116006",
+    name: "Victim Support",
+    description: "Free victim assistance helpline",
+    telHref: "tel:116006"
+  }
+] as const;

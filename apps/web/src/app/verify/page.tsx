@@ -13,7 +13,9 @@ import {
   ShieldCheck
 } from "lucide-react";
 import type { VerifyEvidenceResponse } from "@cifrate/shared";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { apiClient } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n";
 import { computeSha256Hex } from "@/lib/web-crypto";
 
 function formatChileAndUtc(iso?: string | null): string {
@@ -32,6 +34,7 @@ function formatChileAndUtc(iso?: string | null): string {
 }
 
 function VerifyContent() {
+  const { t } = useI18n();
   const searchParams = useSearchParams();
   const initialHash = searchParams.get("hash") ?? "";
   const initialMerkle = searchParams.get("merkle") ?? "";
@@ -141,32 +144,44 @@ function VerifyContent() {
   return (
     <div className="min-h-screen bg-[#F7F7F4] text-[#0B1220]">
       <header className="border-b border-slate-200 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
           <Link
             href="/"
             className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-[#0B1220]"
           >
             <ArrowLeft className="h-4 w-4" />
-            Volver a Cifrate
+            {t("Volver a Cifrate", "Back to Cifrate")}
           </Link>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold text-teal-800 border border-teal-200">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Verificador Público Zero-Knowledge
-          </span>
+          <div className="flex items-center gap-2">
+            <LanguageToggle variant="light" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold text-teal-800 border border-teal-200">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {t("Verificador Público Zero-Knowledge", "Public Zero-Knowledge Verifier")}
+            </span>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <section className="space-y-2">
           <h1 className="text-2xl font-extrabold tracking-tight text-[#0B1220] sm:text-3xl">
-            Verificar Sello Forense en Terminal 3 TEE
+            {t(
+              "Verificar Sello Forense en Terminal 3 TEE",
+              "Verify Forensic Seal on Terminal 3 TEE"
+            )}
           </h1>
           <p className="text-sm leading-relaxed text-slate-600">
-            Cualquier fiscal, abogada, perito o evaluador puede comprobar si una
-            huella <code className="font-mono text-teal-800">SHA-256</code> o{" "}
-            <code className="font-mono text-teal-800">Merkle Root</code> fue
-            sellada por Cifrate sin revelar el contenido del archivo ni la
-            identidad de la usuaria.
+            {t(
+              "Cualquier fiscal, abogada, perito o evaluador puede comprobar si una huella ",
+              "Any prosecutor, attorney, auditor, or judge can verify whether a "
+            )}
+            <code className="font-mono text-teal-800">SHA-256</code>{" "}
+            {t("o ", "or ")}
+            <code className="font-mono text-teal-800">Merkle Root</code>{" "}
+            {t(
+              "fue sellada por Cifrate sin revelar el contenido del archivo ni la identidad de la usuaria.",
+              "was sealed by Cifrate without exposing file contents or user identity."
+            )}
           </p>
         </section>
 
@@ -174,7 +189,10 @@ function VerifyContent() {
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Hash SHA-256 del paquete cifrado (64 caracteres hex)
+                {t(
+                  "Hash SHA-256 del paquete cifrado (64 caracteres hex)",
+                  "Encrypted package SHA-256 hash (64 hex chars)"
+                )}
               </label>
               <input
                 type="text"
@@ -187,7 +205,10 @@ function VerifyContent() {
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Merkle Root (opcional si ingresas SHA-256)
+                {t(
+                  "Merkle Root (opcional si ingresas SHA-256)",
+                  "Merkle Root (optional if SHA-256 is provided)"
+                )}
               </label>
               <input
                 type="text"
@@ -204,14 +225,16 @@ function VerifyContent() {
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B1220] px-4 py-3 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
               <Search className="h-4 w-4" />
-              {loading ? "Consultando enclave TEE..." : "Comprobar integridad"}
+              {loading
+                ? t("Consultando enclave TEE...", "Querying TEE enclave...")
+                : t("Comprobar integridad", "Verify Integrity")}
             </button>
           </form>
 
           <div className="grid grid-cols-1 gap-2.5 border-t border-slate-200 pt-4 sm:grid-cols-2">
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-teal-600 hover:bg-teal-50/40">
               <FileJson className="h-4 w-4 text-teal-700" />
-              Cargar Certificado JSON
+              {t("Cargar Certificado JSON", "Upload JSON Certificate")}
               <input
                 type="file"
                 accept="application/json,.json"
@@ -222,7 +245,10 @@ function VerifyContent() {
 
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-teal-600 hover:bg-teal-50/40">
               <FileUp className="h-4 w-4 text-indigo-700" />
-              Verificar archivo .enc local (en RAM)
+              {t(
+                "Verificar archivo .enc local (en RAM)",
+                "Verify local .enc file (in RAM)"
+              )}
               <input
                 type="file"
                 onChange={(e) => void handleLocalEncFile(e)}
