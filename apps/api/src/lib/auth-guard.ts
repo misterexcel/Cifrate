@@ -6,6 +6,29 @@ export interface AuthenticatedUser {
   didT3n: string;
 }
 
+export async function optionalAuth(
+  request: FastifyRequest
+): Promise<AuthenticatedUser | null> {
+  const authHeader = request.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return null;
+  }
+
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+
+  try {
+    const payload = await verifySessionToken(token);
+    if (payload.isDuress) return null;
+    return {
+      userId: payload.sub,
+      didT3n: payload.didT3n
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function requireAuth(
   request: FastifyRequest,
   reply: FastifyReply

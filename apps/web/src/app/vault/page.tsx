@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Compass,
   FileCheck2,
+  Layers,
   PlayCircle,
   ShieldCheck,
   Users
@@ -260,6 +261,26 @@ export default function VaultHomePage() {
         </section>
 
         <section className="space-y-2.5">
+          <Link
+            href="/vault/spaces"
+            className="flex items-center justify-between rounded-2xl border border-teal-400/40 bg-gradient-to-r from-teal-950/60 to-slate-900 p-4 transition hover:border-teal-300/70"
+          >
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-teal-500/20 p-2.5 text-teal-300">
+                <Layers className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  Ecosistema · Mis Espacios
+                </h2>
+                <p className="text-xs text-slate-300">
+                  Familia, Vecinos, Clubes/DAOs y Protección con QR
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-teal-300" />
+          </Link>
+
           <Link
             href="/vault/journey"
             className="flex items-center justify-between rounded-2xl border border-amber-500/30 bg-slate-900 p-4 transition hover:border-amber-400/60"

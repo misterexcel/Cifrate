@@ -10,6 +10,7 @@ import { evidenceRoutes } from "./routes/evidence.js";
 import { healthRoutes } from "./routes/health.js";
 import { journeyRoutes } from "./routes/journeys.js";
 import { metricsRoutes } from "./routes/metrics.js";
+import { spaceRoutes } from "./routes/spaces.js";
 import { getT3Gateway } from "./t3/index.js";
 
 async function bootstrap(): Promise<void> {
@@ -38,6 +39,7 @@ async function bootstrap(): Promise<void> {
   await app.register(journeyRoutes);
   await app.register(evidenceRoutes);
   await app.register(metricsRoutes);
+  await app.register(spaceRoutes);
 
   const stopWatchdog = startJourneyWatchdog(app.log);
 

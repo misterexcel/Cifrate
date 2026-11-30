@@ -9,6 +9,8 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
     const [
       usersCount,
       verifiedGuardiansCount,
+      spacesCount,
+      verifiedSpaceMembersCount,
       sealedEvidencesCount,
       policiesDelegatedCount,
       invocationsCount,
@@ -17,6 +19,15 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
     ] = await Promise.all([
       prisma.user.count(),
       prisma.trustedContact.count({ where: { status: "VERIFIED" } }),
+      prisma.space.count(),
+      prisma.spaceMember.count({
+        where: {
+          status: "VERIFIED",
+          userId: null,
+          role: "MEMBER",
+          space: { type: { not: "PROTECTION" } }
+        }
+      }),
       prisma.evidenceRecord.count(),
       prisma.agentPolicy.count({ where: { isActive: true } }),
       prisma.t3TelemetryLog.count({ where: { operation: "INVOKE" } }),
@@ -30,7 +41,10 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
     const response: T3MetricsResponse = {
       usersCount,
       verifiedGuardiansCount,
-      uniqueDidsTotal: usersCount + verifiedGuardiansCount,
+      spacesCount,
+      verifiedSpaceMembersCount,
+      uniqueDidsTotal:
+        usersCount + verifiedGuardiansCount + verifiedSpaceMembersCount,
       sealedEvidencesCount,
       policiesDelegatedCount,
       invocationsCount,

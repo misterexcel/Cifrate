@@ -1,0 +1,928 @@
+import { randomBytes } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import type {
+  CreateSpaceInviteResponse,
+  JoinSpacePreviewResponse,
+  JoinSpaceResponse,
+  SpaceDetailResponse,
+  SpaceInviteDto,
+  SpaceMemberDto,
+  SpaceMemberRole,
+  SpacePostDto,
+  SpacePostType,
+  SpaceSummaryDto,
+  SpaceType
+} from "@cifrate/shared";
+import { optionalAuth, requireAuth } from "../lib/auth-guard.js";
+import { sha256Hex } from "../lib/crypto.js";
+import { prisma } from "../lib/prisma.js";
+import { getT3Gateway } from "../t3/index.js";
+
+const SPACE_TEMPLATES: Record<
+  SpaceType,
+  { maxMembers: number; vcRoleLabel: string; defaultReusable: boolean }
+> = {
+  PROTECTION: {
+    maxMembers: 5,
+    vcRoleLabel: "GUARDIANA_AUTORIZADA",
+    defaultReusable: false
+  },
+  FAMILY: {
+    maxMembers: 15,
+    vcRoleLabel: "MIEMBRO_FAMILIA",
+    defaultReusable: false
+  },
+  NEIGHBORS: {
+    maxMembers: 100,
+    vcRoleLabel: "VECINO_VERIFICADO",
+    defaultReusable: true
+  },
+  CLUB_DAO: {
+    maxMembers: 250,
+    vcRoleLabel: "SOCIO_CLUB_DAO",
+    defaultReusable: true
+  }
+};
+
+const createSpaceSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  description: z.string().trim().max(240).optional(),
+  type: z.enum(["PROTECTION", "FAMILY", "NEIGHBORS", "CLUB_DAO"])
+});
+
+const createInviteSchema = z.object({
+  maxUses: z.coerce.number().int().min(1).max(250).optional(),
+  expiresInHours: z.coerce.number().int().min(1).max(720).optional()
+});
+
+const joinSpaceSchema = z.object({
+  code: z.string().trim().min(12),
+  memberAlias: z.string().trim().min(2).max(40).optional()
+});
+
+const createPostSchema = z.object({
+  type: z.enum([
+    "ANNOUNCEMENT",
+    "CHECKIN",
+    "COMMUNITY_ALERT",
+    "MINUTES",
+    "POLL"
+  ]),
+  title: z.string().trim().min(2).max(120),
+  body: z.string().trim().min(1).max(1500),
+  pollOptions: z.array(z.string().trim().min(1).max(80)).max(6).optional(),
+  sealInTee: z.boolean().optional()
+});
+
+const voteSchema = z.object({
+  option: z.string().trim().min(1).max(80)
+});
+
+function truncateDid(did: string): string {
+  return did.length > 22 ? `${did.slice(0, 14)}...${did.slice(-6)}` : did;
+}
+
+function parseVotesJson(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string") clean[k] = v;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function toPostDto(
+  row: {
+    id: string;
+    spaceId: string;
+    authorAlias: string;
+    authorDidT3n: string;
+    type: SpacePostType;
+    title: string;
+    body: string;
+    pollOptions: string[];
+    votesJson: string | null;
+    t3ReceiptId: string | null;
+    merkleRoot: string | null;
+    createdAt: Date;
+  },
+  viewerDidT3n: string
+): SpacePostDto {
+  const votesMap = parseVotesJson(row.votesJson);
+  const pollVotes: Record<string, number> = {};
+  for (const opt of row.pollOptions) {
+    pollVotes[opt] = 0;
+  }
+  for (const chosen of Object.values(votesMap)) {
+    if (chosen in pollVotes) {
+      pollVotes[chosen] = (pollVotes[chosen] ?? 0) + 1;
+    }
+  }
+
+  return {
+    id: row.id,
+    spaceId: row.spaceId,
+    authorAlias: row.authorAlias,
+    authorDidPrefix: truncateDid(row.authorDidT3n),
+    type: row.type,
+    title: row.title,
+    body: row.body,
+    pollOptions: row.pollOptions.length > 0 ? row.pollOptions : undefined,
+    pollVotes: row.pollOptions.length > 0 ? pollVotes : undefined,
+    myVote: row.type === "POLL" ? (votesMap[viewerDidT3n] ?? null) : undefined,
+    t3ReceiptId: row.t3ReceiptId,
+    merkleRoot: row.merkleRoot,
+    createdAt: row.createdAt.toISOString()
+  };
+}
+
+function canPostInSpace(
+  spaceType: SpaceType,
+  role: SpaceMemberRole,
+  postType: SpacePostType
+): boolean {
+  const isAdmin = role === "OWNER" || role === "ADMIN";
+  if (spaceType === "PROTECTION") {
+    return isAdmin && postType === "ANNOUNCEMENT";
+  }
+  if (spaceType === "FAMILY") {
+    return postType === "CHECKIN" || postType === "ANNOUNCEMENT";
+  }
+  if (spaceType === "NEIGHBORS") {
+    return postType === "COMMUNITY_ALERT" || postType === "ANNOUNCEMENT";
+  }
+  // CLUB_DAO
+  return (
+    isAdmin &&
+    (postType === "ANNOUNCEMENT" || postType === "MINUTES" || postType === "POLL")
+  );
+}
+
+async function ensureDefaultProtectionSpace(userId: string): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      contacts: {
+        where: { status: "VERIFIED", contactDidT3n: { not: null } }
+      }
+    }
+  });
+  if (!user) return;
+
+  let space = await prisma.space.findFirst({
+    where: { ownerId: user.id, type: "PROTECTION" }
+  });
+
+  if (!space) {
+    space = await prisma.space.create({
+      data: {
+        ownerId: user.id,
+        name: "Mi Espacio de Protección",
+        description: "Círculo principal de resguardo y guardianas verificadas.",
+        type: "PROTECTION",
+        maxMembers: SPACE_TEMPLATES.PROTECTION.maxMembers
+      }
+    });
+  }
+
+  await prisma.spaceMember.upsert({
+    where: {
+      spaceId_memberDidT3n: {
+        spaceId: space.id,
+        memberDidT3n: user.didT3n
+      }
+    },
+    update: { userId: user.id, role: "OWNER", status: "VERIFIED" },
+    create: {
+      spaceId: space.id,
+      userId: user.id,
+      memberDidT3n: user.didT3n,
+      aliasLabel: user.aliasPublic,
+      role: "OWNER",
+      vcRoleLabel: "PROPIETARIA",
+      status: "VERIFIED"
+    }
+  });
+
+  for (const guardian of user.contacts) {
+    if (!guardian.contactDidT3n) continue;
+    await prisma.spaceMember.upsert({
+      where: {
+        spaceId_memberDidT3n: {
+          spaceId: space.id,
+          memberDidT3n: guardian.contactDidT3n
+        }
+      },
+      update: {},
+      create: {
+        spaceId: space.id,
+        memberDidT3n: guardian.contactDidT3n,
+        aliasLabel: guardian.aliasLabel,
+        role: "MEMBER",
+        vcRoleLabel: SPACE_TEMPLATES.PROTECTION.vcRoleLabel,
+        vcReceiptId: guardian.vcReceiptId,
+        status: "VERIFIED"
+      }
+    });
+  }
+}
+
+async function findAccessibleSpace(
+  spaceId: string,
+  userId: string,
+  didT3n: string
+) {
+  const space = await prisma.space.findUnique({
+    where: { id: spaceId },
+    include: {
+      members: {
+        where: { status: { not: "REVOKED" } },
+        orderBy: { createdAt: "asc" }
+      }
+    }
+  });
+  if (!space) return null;
+
+  const membership = space.members.find(
+    (m) => m.userId === userId || m.memberDidT3n === didT3n
+  );
+
+  if (space.ownerId !== userId && !membership) {
+    return null;
+  }
+
+  const myRole: SpaceMemberRole =
+    space.ownerId === userId ? "OWNER" : (membership?.role ?? "MEMBER");
+
+  return { space, myRole };
+}
+
+export async function spaceRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/api/spaces", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    await ensureDefaultProtectionSpace(auth.userId);
+
+    const spaces = await prisma.space.findMany({
+      where: {
+        OR: [
+          { ownerId: auth.userId },
+          {
+            members: {
+              some: {
+                status: "VERIFIED",
+                OR: [{ userId: auth.userId }, { memberDidT3n: auth.didT3n }]
+              }
+            }
+          }
+        ]
+      },
+      include: {
+        members: {
+          where: { status: "VERIFIED" },
+          select: { userId: true, memberDidT3n: true, role: true }
+        }
+      },
+      orderBy: { createdAt: "asc" }
+    });
+
+    const summaries: SpaceSummaryDto[] = spaces.map((sp) => {
+      const me = sp.members.find(
+        (m) => m.userId === auth.userId || m.memberDidT3n === auth.didT3n
+      );
+      const myRole: SpaceMemberRole =
+        sp.ownerId === auth.userId ? "OWNER" : (me?.role ?? "MEMBER");
+
+      return {
+        id: sp.id,
+        name: sp.name,
+        description: sp.description,
+        type: sp.type,
+        maxMembers: sp.maxMembers,
+        vcRoleLabel: SPACE_TEMPLATES[sp.type].vcRoleLabel,
+        myRole,
+        membersCount: sp.members.length,
+        createdAt: sp.createdAt.toISOString()
+      };
+    });
+
+    return reply.code(200).send({ spaces: summaries });
+  });
+
+  app.post("/api/spaces", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const parsed = createSpaceSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: parsed.error.issues[0]?.message ?? "Datos de espacio inválidos"
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: auth.userId },
+      select: { aliasPublic: true }
+    });
+    const tpl = SPACE_TEMPLATES[parsed.data.type];
+
+    const created = await prisma.space.create({
+      data: {
+        ownerId: auth.userId,
+        name: parsed.data.name,
+        description: parsed.data.description?.trim() || null,
+        type: parsed.data.type,
+        maxMembers: tpl.maxMembers,
+        members: {
+          create: {
+            userId: auth.userId,
+            memberDidT3n: auth.didT3n,
+            aliasLabel: user?.aliasPublic ?? "Creador",
+            role: "OWNER",
+            vcRoleLabel: "PROPIETARIO",
+            status: "VERIFIED"
+          }
+        }
+      }
+    });
+
+    const summary: SpaceSummaryDto = {
+      id: created.id,
+      name: created.name,
+      description: created.description,
+      type: created.type,
+      maxMembers: created.maxMembers,
+      vcRoleLabel: tpl.vcRoleLabel,
+      myRole: "OWNER",
+      membersCount: 1,
+      createdAt: created.createdAt.toISOString()
+    };
+
+    return reply.code(201).send(summary);
+  });
+
+  app.get("/api/spaces/join-preview", async (request, reply) => {
+    const querySchema = z.object({ code: z.string().trim().min(12) });
+    const parsed = querySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Código de invitación inválido" });
+    }
+
+    const codeHash = sha256Hex(parsed.data.code);
+    const invite = await prisma.spaceInvite.findUnique({
+      where: { codeHash },
+      include: {
+        space: {
+          include: {
+            owner: { select: { aliasPublic: true } }
+          }
+        }
+      }
+    });
+
+    if (!invite || invite.revoked) {
+      return reply
+        .code(404)
+        .send({ error: "Invitación no disponible o revocada" });
+    }
+    if (invite.expiresAt.getTime() < Date.now()) {
+      return reply.code(410).send({ error: "La invitación ha expirado" });
+    }
+    if (invite.usesCount >= invite.maxUses) {
+      return reply
+        .code(410)
+        .send({ error: "Esta invitación ya alcanzó el máximo de usos" });
+    }
+
+    const preview: JoinSpacePreviewResponse = {
+      spaceId: invite.space.id,
+      spaceName: invite.space.name,
+      description: invite.space.description,
+      spaceType: invite.space.type,
+      ownerAlias: invite.space.owner.aliasPublic,
+      vcRoleLabel: SPACE_TEMPLATES[invite.space.type].vcRoleLabel,
+      remainingUses: Math.max(0, invite.maxUses - invite.usesCount),
+      expiresAt: invite.expiresAt.toISOString()
+    };
+
+    return reply.code(200).send(preview);
+  });
+
+  app.post("/api/spaces/join", async (request, reply) => {
+    const parsed = joinSpaceSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: parsed.error.issues[0]?.message ?? "Solicitud inválida"
+      });
+    }
+
+    const codeHash = sha256Hex(parsed.data.code);
+    const invite = await prisma.spaceInvite.findUnique({
+      where: { codeHash },
+      include: {
+        space: {
+          include: {
+            owner: { select: { id: true, didT3n: true } },
+            members: { where: { status: "VERIFIED" }, select: { id: true, memberDidT3n: true } }
+          }
+        }
+      }
+    });
+
+    if (!invite || invite.revoked) {
+      return reply
+        .code(404)
+        .send({ error: "Invitación no disponible o revocada" });
+    }
+    if (invite.expiresAt.getTime() < Date.now()) {
+      return reply.code(410).send({ error: "La invitación ha expirado" });
+    }
+    if (invite.usesCount >= invite.maxUses) {
+      return reply
+        .code(410)
+        .send({ error: "Esta invitación ya alcanzó su límite de usos" });
+    }
+
+    const auth = await optionalAuth(request);
+    const t3 = getT3Gateway();
+    const tpl = SPACE_TEMPLATES[invite.space.type];
+
+    let memberDidT3n: string;
+    let linkedUserId: string | null = null;
+    let aliasLabel = parsed.data.memberAlias?.trim() || "Miembro";
+    let usedExistingDid = false;
+    let createdIdentityCredits = 0;
+
+    if (auth) {
+      const existingUser = await prisma.user.findUnique({
+        where: { id: auth.userId },
+        select: { id: true, didT3n: true, aliasPublic: true }
+      });
+      if (existingUser) {
+        memberDidT3n = existingUser.didT3n;
+        linkedUserId = existingUser.id;
+        aliasLabel = parsed.data.memberAlias?.trim() || existingUser.aliasPublic;
+        usedExistingDid = true;
+      } else {
+        const createdId = await t3.createIdentity(`${tpl.vcRoleLabel}:${aliasLabel}`);
+        memberDidT3n = createdId.didT3n;
+        createdIdentityCredits = createdId.creditsConsumed;
+      }
+    } else {
+      const createdId = await t3.createIdentity(`${tpl.vcRoleLabel}:${aliasLabel}`);
+      memberDidT3n = createdId.didT3n;
+      createdIdentityCredits = createdId.creditsConsumed;
+    }
+
+    const alreadyMember = await prisma.spaceMember.findUnique({
+      where: {
+        spaceId_memberDidT3n: {
+          spaceId: invite.space.id,
+          memberDidT3n
+        }
+      }
+    });
+
+    if (alreadyMember && alreadyMember.status === "VERIFIED") {
+      const existingRes: JoinSpaceResponse = {
+        spaceId: invite.space.id,
+        spaceName: invite.space.name,
+        spaceType: invite.space.type,
+        memberDidT3n: alreadyMember.memberDidT3n,
+        vcRoleLabel: alreadyMember.vcRoleLabel,
+        vcReceiptId: alreadyMember.vcReceiptId ?? "vc_existing",
+        aliasLabel: alreadyMember.aliasLabel,
+        usedExistingDid
+      };
+      return reply.code(200).send(existingRes);
+    }
+
+    if (invite.space.members.length >= invite.space.maxMembers) {
+      return reply.code(400).send({
+        error: `Este espacio alcanzó su límite de ${invite.space.maxMembers} miembros`
+      });
+    }
+
+    const credential = await t3.issueGuardianCredential({
+      ownerDidT3n: invite.space.owner.didT3n,
+      contactDidT3n: memberDidT3n,
+      aliasLabel: `${tpl.vcRoleLabel}:${aliasLabel}`
+    });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.spaceMember.upsert({
+        where: {
+          spaceId_memberDidT3n: {
+            spaceId: invite.space.id,
+            memberDidT3n
+          }
+        },
+        update: {
+          userId: linkedUserId,
+          aliasLabel,
+          vcRoleLabel: tpl.vcRoleLabel,
+          vcReceiptId: credential.vcReceiptId,
+          status: "VERIFIED"
+        },
+        create: {
+          spaceId: invite.space.id,
+          userId: linkedUserId,
+          memberDidT3n,
+          aliasLabel,
+          role: "MEMBER",
+          vcRoleLabel: tpl.vcRoleLabel,
+          vcReceiptId: credential.vcReceiptId,
+          status: "VERIFIED"
+        }
+      });
+
+      await tx.spaceInvite.update({
+        where: { id: invite.id },
+        data: { usesCount: { increment: 1 } }
+      });
+
+      const logs: Array<{
+        userId: string | null;
+        operation: string;
+        mode: "REAL";
+        creditsConsumed: number;
+        t3ReferenceId: string;
+      }> = [];
+
+      if (!usedExistingDid) {
+        logs.push({
+          userId: invite.space.owner.id,
+          operation: "CREATE_DID",
+          mode: "REAL",
+          creditsConsumed: createdIdentityCredits,
+          t3ReferenceId: memberDidT3n
+        });
+      }
+
+      logs.push({
+        userId: invite.space.owner.id,
+        operation: "ISSUE_VC",
+        mode: "REAL",
+        creditsConsumed: credential.creditsConsumed,
+        t3ReferenceId: credential.vcReceiptId
+      });
+
+      await tx.t3TelemetryLog.createMany({ data: logs });
+    });
+
+    const response: JoinSpaceResponse = {
+      spaceId: invite.space.id,
+      spaceName: invite.space.name,
+      spaceType: invite.space.type,
+      memberDidT3n,
+      vcRoleLabel: tpl.vcRoleLabel,
+      vcReceiptId: credential.vcReceiptId,
+      aliasLabel,
+      usedExistingDid
+    };
+
+    return reply.code(200).send(response);
+  });
+
+  app.get("/api/spaces/:spaceId", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({ spaceId: z.string().min(4) });
+    const parsed = paramsSchema.safeParse(request.params);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "ID de espacio inválido" });
+    }
+
+    const found = await findAccessibleSpace(
+      parsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+
+    const { space, myRole } = found;
+    const isAdmin = myRole === "OWNER" || myRole === "ADMIN";
+
+    const [invites, posts] = await Promise.all([
+      isAdmin
+        ? prisma.spaceInvite.findMany({
+            where: { spaceId: space.id, revoked: false },
+            orderBy: { createdAt: "desc" },
+            take: 10
+          })
+        : Promise.resolve([]),
+      prisma.spacePost.findMany({
+        where: { spaceId: space.id },
+        orderBy: { createdAt: "desc" },
+        take: 30
+      })
+    ]);
+
+    const verifiedMembers = space.members.filter((m) => m.status === "VERIFIED");
+
+    const membersDto: SpaceMemberDto[] = verifiedMembers.map((m) => ({
+      id: m.id,
+      userId: m.userId,
+      memberDidT3n: m.memberDidT3n,
+      aliasLabel: m.aliasLabel,
+      role: m.role,
+      vcRoleLabel: m.vcRoleLabel,
+      vcReceiptId: m.vcReceiptId,
+      status: m.status,
+      joinedAt: m.createdAt.toISOString()
+    }));
+
+    const invitesDto: SpaceInviteDto[] = invites.map((inv) => ({
+      id: inv.id,
+      maxUses: inv.maxUses,
+      usesCount: inv.usesCount,
+      expiresAt: inv.expiresAt.toISOString(),
+      isReusable: inv.maxUses > 1,
+      createdAt: inv.createdAt.toISOString()
+    }));
+
+    const detail: SpaceDetailResponse = {
+      space: {
+        id: space.id,
+        name: space.name,
+        description: space.description,
+        type: space.type,
+        maxMembers: space.maxMembers,
+        vcRoleLabel: SPACE_TEMPLATES[space.type].vcRoleLabel,
+        myRole,
+        membersCount: verifiedMembers.length,
+        createdAt: space.createdAt.toISOString()
+      },
+      members: membersDto,
+      invites: invitesDto,
+      posts: posts.map((p) => toPostDto(p, auth.didT3n))
+    };
+
+    return reply.code(200).send(detail);
+  });
+
+  app.post("/api/spaces/:spaceId/invites", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({ spaceId: z.string().min(4) });
+    const pParsed = paramsSchema.safeParse(request.params);
+    const bParsed = createInviteSchema.safeParse(request.body ?? {});
+    if (!pParsed.success || !bParsed.success) {
+      return reply.code(400).send({ error: "Solicitud de invitación inválida" });
+    }
+
+    const found = await findAccessibleSpace(
+      pParsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+    if (found.myRole !== "OWNER" && found.myRole !== "ADMIN") {
+      return reply
+        .code(403)
+        .send({ error: "Solo administradores pueden generar invitaciones" });
+    }
+
+    const tpl = SPACE_TEMPLATES[found.space.type];
+    const requestedUses = bParsed.data.maxUses ?? (tpl.defaultReusable ? 25 : 1);
+    const maxUses =
+      found.space.type === "PROTECTION"
+        ? 1
+        : Math.min(requestedUses, found.space.maxMembers);
+    const expiresInHours = bParsed.data.expiresInHours ?? (tpl.defaultReusable ? 168 : 24);
+    const expiresAt = new Date(Date.now() + expiresInHours * 3600_000);
+
+    const rawCode = randomBytes(18).toString("base64url");
+    const codeHash = sha256Hex(rawCode);
+
+    const invite = await prisma.spaceInvite.create({
+      data: {
+        spaceId: found.space.id,
+        createdByUserId: auth.userId,
+        codeHash,
+        maxUses,
+        expiresAt
+      }
+    });
+
+    const res: CreateSpaceInviteResponse = {
+      inviteId: invite.id,
+      inviteCode: rawCode,
+      invitePath: `/join?code=${encodeURIComponent(rawCode)}`,
+      maxUses: invite.maxUses,
+      expiresAt: invite.expiresAt.toISOString(),
+      isReusable: invite.maxUses > 1
+    };
+
+    return reply.code(201).send(res);
+  });
+
+  app.post("/api/spaces/:spaceId/posts", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({ spaceId: z.string().min(4) });
+    const pParsed = paramsSchema.safeParse(request.params);
+    const bParsed = createPostSchema.safeParse(request.body);
+    if (!pParsed.success || !bParsed.success) {
+      return reply.code(400).send({
+        error: bParsed.success
+          ? "ID de espacio inválido"
+          : bParsed.error.issues[0]?.message ?? "Publicación inválida"
+      });
+    }
+
+    const found = await findAccessibleSpace(
+      pParsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+
+    if (!canPostInSpace(found.space.type, found.myRole, bParsed.data.type)) {
+      return reply.code(403).send({
+        error: "Tu rol o el tipo de espacio no permite este tipo de publicación"
+      });
+    }
+
+    const pollOptions =
+      bParsed.data.type === "POLL"
+        ? (bParsed.data.pollOptions ?? []).filter((o) => o.trim().length > 0)
+        : [];
+    if (bParsed.data.type === "POLL" && pollOptions.length < 2) {
+      return reply.code(400).send({
+        error: "Una votación requiere al menos 2 opciones"
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: auth.userId },
+      select: { aliasPublic: true }
+    });
+
+    const shouldSealInTee =
+      Boolean(bParsed.data.sealInTee) ||
+      bParsed.data.type === "MINUTES" ||
+      bParsed.data.type === "COMMUNITY_ALERT" ||
+      bParsed.data.type === "POLL";
+
+    let t3ReceiptId: string | null = null;
+    let merkleRoot: string | null = null;
+    let creditsConsumed = 0;
+
+    if (shouldSealInTee) {
+      const t3 = getT3Gateway();
+      const invocation = await t3.invokeAgentCommand({
+        userDidT3n: auth.didT3n,
+        action: `space_${bParsed.data.type.toLowerCase()}`,
+        mode: "REAL",
+        isDuress: false,
+        triggerSource: "SPACE_POST"
+      });
+      t3ReceiptId = invocation.t3InvokeId;
+      merkleRoot = invocation.merkleRoot;
+      creditsConsumed = invocation.creditsConsumed;
+    }
+
+    const post = await prisma.$transaction(async (tx) => {
+      const created = await tx.spacePost.create({
+        data: {
+          spaceId: found.space.id,
+          authorUserId: auth.userId,
+          authorAlias: user?.aliasPublic ?? "Miembro",
+          authorDidT3n: auth.didT3n,
+          type: bParsed.data.type,
+          title: bParsed.data.title,
+          body: bParsed.data.body,
+          pollOptions,
+          votesJson: bParsed.data.type === "POLL" ? "{}" : null,
+          t3ReceiptId,
+          merkleRoot
+        }
+      });
+
+      if (shouldSealInTee && t3ReceiptId) {
+        await tx.t3TelemetryLog.create({
+          data: {
+            userId: auth.userId,
+            operation: "INVOKE",
+            mode: "REAL",
+            creditsConsumed,
+            t3ReferenceId: t3ReceiptId
+          }
+        });
+      }
+
+      return created;
+    });
+
+    return reply.code(201).send(toPostDto(post, auth.didT3n));
+  });
+
+  app.post("/api/spaces/:spaceId/posts/:postId/vote", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({
+      spaceId: z.string().min(4),
+      postId: z.string().min(4)
+    });
+    const pParsed = paramsSchema.safeParse(request.params);
+    const bParsed = voteSchema.safeParse(request.body);
+    if (!pParsed.success || !bParsed.success) {
+      return reply.code(400).send({ error: "Voto inválido" });
+    }
+
+    const found = await findAccessibleSpace(
+      pParsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+
+    const post = await prisma.spacePost.findFirst({
+      where: { id: pParsed.data.postId, spaceId: found.space.id }
+    });
+    if (!post || post.type !== "POLL") {
+      return reply.code(404).send({ error: "Votación no encontrada" });
+    }
+
+    if (!post.pollOptions.includes(bParsed.data.option)) {
+      return reply.code(400).send({ error: "Opción de voto no válida" });
+    }
+
+    const votes = parseVotesJson(post.votesJson);
+    votes[auth.didT3n] = bParsed.data.option;
+
+    const updated = await prisma.spacePost.update({
+      where: { id: post.id },
+      data: { votesJson: JSON.stringify(votes) }
+    });
+
+    return reply.code(200).send(toPostDto(updated, auth.didT3n));
+  });
+
+  app.delete("/api/spaces/:spaceId/members/:memberId", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({
+      spaceId: z.string().min(4),
+      memberId: z.string().min(4)
+    });
+    const parsed = paramsSchema.safeParse(request.params);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Parámetros inválidos" });
+    }
+
+    const found = await findAccessibleSpace(
+      parsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+    if (found.myRole !== "OWNER" && found.myRole !== "ADMIN") {
+      return reply
+        .code(403)
+        .send({ error: "Solo administradores pueden revocar miembros" });
+    }
+
+    const member = await prisma.spaceMember.findFirst({
+      where: { id: parsed.data.memberId, spaceId: found.space.id }
+    });
+    if (!member) {
+      return reply.code(404).send({ error: "Miembro no encontrado" });
+    }
+    if (member.role === "OWNER") {
+      return reply
+        .code(400)
+        .send({ error: "No puedes revocar al propietario del espacio" });
+    }
+
+    await prisma.spaceMember.update({
+      where: { id: member.id },
+      data: { status: "REVOKED" }
+    });
+
+    return reply.code(200).send({ revoked: true, memberId: member.id });
+  });
+}

@@ -289,6 +289,8 @@ export interface T3LiveLedgerSummary {
 export interface T3MetricsResponse {
   usersCount: number;
   verifiedGuardiansCount: number;
+  spacesCount?: number;
+  verifiedSpaceMembersCount?: number;
   uniqueDidsTotal: number;
   sealedEvidencesCount: number;
   policiesDelegatedCount: number;
@@ -298,4 +300,130 @@ export interface T3MetricsResponse {
   t3Runtime: T3GatewayStatus;
   t3LiveLedger?: T3LiveLedgerSummary | null;
   generatedAt: string;
+}
+
+export type SpaceType = "PROTECTION" | "FAMILY" | "NEIGHBORS" | "CLUB_DAO";
+
+export type SpaceMemberRole = "OWNER" | "ADMIN" | "MEMBER";
+
+export type SpacePostType =
+  | "ANNOUNCEMENT"
+  | "CHECKIN"
+  | "COMMUNITY_ALERT"
+  | "MINUTES"
+  | "POLL";
+
+export interface SpaceSummaryDto {
+  id: string;
+  name: string;
+  description: string | null;
+  type: SpaceType;
+  maxMembers: number;
+  vcRoleLabel: string;
+  myRole: SpaceMemberRole;
+  membersCount: number;
+  createdAt: string;
+}
+
+export interface SpaceMemberDto {
+  id: string;
+  userId: string | null;
+  memberDidT3n: string;
+  aliasLabel: string;
+  role: SpaceMemberRole;
+  vcRoleLabel: string;
+  vcReceiptId: string | null;
+  status: ContactStatus;
+  joinedAt: string;
+}
+
+export interface SpaceInviteDto {
+  id: string;
+  maxUses: number;
+  usesCount: number;
+  expiresAt: string;
+  isReusable: boolean;
+  createdAt: string;
+}
+
+export interface SpacePostDto {
+  id: string;
+  spaceId: string;
+  authorAlias: string;
+  authorDidPrefix: string;
+  type: SpacePostType;
+  title: string;
+  body: string;
+  pollOptions?: string[];
+  pollVotes?: Record<string, number>;
+  myVote?: string | null;
+  t3ReceiptId: string | null;
+  merkleRoot: string | null;
+  createdAt: string;
+}
+
+export interface SpaceDetailResponse {
+  space: SpaceSummaryDto;
+  members: SpaceMemberDto[];
+  invites: SpaceInviteDto[];
+  posts: SpacePostDto[];
+}
+
+export interface CreateSpaceRequest {
+  name: string;
+  description?: string;
+  type: SpaceType;
+}
+
+export interface CreateSpaceInviteRequest {
+  maxUses?: number;
+  expiresInHours?: number;
+}
+
+export interface CreateSpaceInviteResponse {
+  inviteId: string;
+  inviteCode: string;
+  invitePath: string;
+  maxUses: number;
+  expiresAt: string;
+  isReusable: boolean;
+}
+
+export interface JoinSpacePreviewResponse {
+  spaceId: string;
+  spaceName: string;
+  description: string | null;
+  spaceType: SpaceType;
+  ownerAlias: string;
+  vcRoleLabel: string;
+  remainingUses: number;
+  expiresAt: string;
+}
+
+export interface JoinSpaceRequest {
+  code: string;
+  memberAlias?: string;
+}
+
+export interface JoinSpaceResponse {
+  spaceId: string;
+  spaceName: string;
+  spaceType: SpaceType;
+  memberDidT3n: string;
+  vcRoleLabel: string;
+  vcReceiptId: string;
+  aliasLabel: string;
+  usedExistingDid: boolean;
+}
+
+export interface CreateSpacePostRequest {
+  type: SpacePostType;
+  title: string;
+  body: string;
+  pollOptions?: string[];
+  sealInTee?: boolean;
+}
+
+export interface VoteSpacePostRequest {
+  option: string;
 }

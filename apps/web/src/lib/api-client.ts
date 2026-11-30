@@ -6,6 +6,10 @@ import type {
   CamouflagePreset,
   CheckinJourneyRequest,
   CheckinJourneyResponse,
+  CreateSpaceInviteRequest,
+  CreateSpaceInviteResponse,
+  CreateSpacePostRequest,
+  CreateSpaceRequest,
   EmergencyEventDto,
   EmergencyOverviewResponse,
   EvidenceRecordDto,
@@ -14,6 +18,9 @@ import type {
   InviteContactRequest,
   InviteContactResponse,
   InvitePreviewResponse,
+  JoinSpacePreviewResponse,
+  JoinSpaceRequest,
+  JoinSpaceResponse,
   LinkGoogleRequest,
   LinkGoogleResponse,
   RegisterDidRequest,
@@ -21,6 +28,9 @@ import type {
   SafeJourneyDto,
   SavePolicyRequest,
   SealEvidenceRequest,
+  SpaceDetailResponse,
+  SpacePostDto,
+  SpaceSummaryDto,
   StartJourneyRequest,
   T3MetricsResponse,
   TriggerEmergencyRequest,
@@ -31,6 +41,7 @@ import type {
   UpdateContactPhoneRequest,
   UserProfileResponse,
   VerifyEvidenceResponse,
+  VoteSpacePostRequest,
   WhatsAppDeliveryMode
 } from "@cifrate/shared";
 import { getSessionToken } from "./session";
@@ -287,6 +298,98 @@ export const apiClient = {
       {
         method: "DELETE"
       },
+      true
+    );
+  },
+
+  listSpaces(): Promise<{ spaces: SpaceSummaryDto[] }> {
+    return requestJson<{ spaces: SpaceSummaryDto[] }>("/api/spaces", {}, true);
+  },
+
+  createSpace(body: CreateSpaceRequest): Promise<SpaceSummaryDto> {
+    return requestJson<SpaceSummaryDto>(
+      "/api/spaces",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  getSpaceDetail(spaceId: string): Promise<SpaceDetailResponse> {
+    return requestJson<SpaceDetailResponse>(
+      `/api/spaces/${encodeURIComponent(spaceId)}`,
+      {},
+      true
+    );
+  },
+
+  createSpaceInvite(
+    spaceId: string,
+    body: CreateSpaceInviteRequest = {}
+  ): Promise<CreateSpaceInviteResponse> {
+    return requestJson<CreateSpaceInviteResponse>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/invites`,
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  previewSpaceJoin(code: string): Promise<JoinSpacePreviewResponse> {
+    return requestJson<JoinSpacePreviewResponse>(
+      `/api/spaces/join-preview?code=${encodeURIComponent(code)}`
+    );
+  },
+
+  joinSpace(body: JoinSpaceRequest): Promise<JoinSpaceResponse> {
+    const token = getSessionToken();
+    return requestJson<JoinSpaceResponse>("/api/spaces/join", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: JSON.stringify(body)
+    });
+  },
+
+  createSpacePost(
+    spaceId: string,
+    body: CreateSpacePostRequest
+  ): Promise<SpacePostDto> {
+    return requestJson<SpacePostDto>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/posts`,
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  voteSpacePost(
+    spaceId: string,
+    postId: string,
+    body: VoteSpacePostRequest
+  ): Promise<SpacePostDto> {
+    return requestJson<SpacePostDto>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/posts/${encodeURIComponent(postId)}/vote`,
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  revokeSpaceMember(
+    spaceId: string,
+    memberId: string
+  ): Promise<{ revoked: boolean }> {
+    return requestJson<{ revoked: boolean }>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(memberId)}`,
+      { method: "DELETE" },
       true
     );
   }

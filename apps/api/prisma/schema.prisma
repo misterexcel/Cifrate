@@ -38,6 +38,27 @@ enum EvidenceType {
   DOCUMENT
 }
 
+enum SpaceType {
+  PROTECTION
+  FAMILY
+  NEIGHBORS
+  CLUB_DAO
+}
+
+enum SpaceMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum SpacePostType {
+  ANNOUNCEMENT
+  CHECKIN
+  COMMUNITY_ALERT
+  MINUTES
+  POLL
+}
+
 model User {
   id                String           @id @default(cuid())
   didT3n            String           @unique
@@ -52,12 +73,14 @@ model User {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  contacts      TrustedContact[]
-  policies      AgentPolicy[]
-  journeys      SafeJourney[]
-  emergencies   EmergencyEvent[]
-  evidences     EvidenceRecord[]
-  telemetryLogs T3TelemetryLog[]
+  contacts         TrustedContact[]
+  policies         AgentPolicy[]
+  journeys         SafeJourney[]
+  emergencies      EmergencyEvent[]
+  evidences        EvidenceRecord[]
+  telemetryLogs    T3TelemetryLog[]
+  ownedSpaces      Space[]
+  spaceMemberships SpaceMember[]
 }
 
 model TrustedContact {
@@ -152,4 +175,75 @@ model T3TelemetryLog {
   createdAt       DateTime      @default(now())
 
   @@index([operation, createdAt])
+}
+
+model Space {
+  id          String        @id @default(cuid())
+  ownerId     String
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  type        SpaceType
+  maxMembers  Int           @default(15)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  members SpaceMember[]
+  invites SpaceInvite[]
+  posts   SpacePost[]
+
+  @@index([ownerId, type])
+}
+
+model SpaceMember {
+  id           String          @id @default(cuid())
+  spaceId      String
+  space        Space           @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  userId       String?
+  user         User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  memberDidT3n String
+  aliasLabel   String
+  role         SpaceMemberRole @default(MEMBER)
+  vcRoleLabel  String
+  vcReceiptId  String?
+  status       ContactStatus   @default(VERIFIED)
+  createdAt    DateTime        @default(now())
+
+  @@unique([spaceId, memberDidT3n])
+  @@index([userId, status])
+  @@index([memberDidT3n, status])
+}
+
+model SpaceInvite {
+  id              String   @id @default(cuid())
+  spaceId         String
+  space           Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdByUserId String
+  codeHash        String   @unique
+  maxUses         Int      @default(1)
+  usesCount       Int      @default(0)
+  expiresAt       DateTime
+  revoked         Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@index([spaceId, revoked])
+}
+
+model SpacePost {
+  id           String        @id @default(cuid())
+  spaceId      String
+  space        Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  authorUserId String?
+  authorAlias  String
+  authorDidT3n String
+  type         SpacePostType
+  title        String
+  body         String
+  pollOptions  String[]      @default([])
+  votesJson    String?
+  t3ReceiptId  String?
+  merkleRoot   String?
+  createdAt    DateTime      @default(now())
+
+  @@index([spaceId, createdAt])
 }
