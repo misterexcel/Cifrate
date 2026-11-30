@@ -42,17 +42,22 @@ const SPACE_TEMPLATES: Record<
     maxMembers: 250,
     vcRoleLabel: "SOCIO_CLUB_DAO",
     defaultReusable: true
+  },
+  ENTERPRISE: {
+    maxMembers: 500,
+    vcRoleLabel: "COLABORADOR_VERIFICADO",
+    defaultReusable: true
   }
 };
 
 const createSpaceSchema = z.object({
   name: z.string().trim().min(2).max(60),
   description: z.string().trim().max(240).optional(),
-  type: z.enum(["PROTECTION", "FAMILY", "NEIGHBORS", "CLUB_DAO"])
+  type: z.enum(["PROTECTION", "FAMILY", "NEIGHBORS", "CLUB_DAO", "ENTERPRISE"])
 });
 
 const createInviteSchema = z.object({
-  maxUses: z.coerce.number().int().min(1).max(250).optional(),
+  maxUses: z.coerce.number().int().min(1).max(500).optional(),
   expiresInHours: z.coerce.number().int().min(1).max(720).optional()
 });
 
@@ -67,16 +72,22 @@ const createPostSchema = z.object({
     "CHECKIN",
     "COMMUNITY_ALERT",
     "MINUTES",
-    "POLL"
+    "POLL",
+    "WHISTLEBLOW"
   ]),
   title: z.string().trim().min(2).max(120),
-  body: z.string().trim().min(1).max(1500),
+  body: z.string().trim().min(1).max(2000),
   pollOptions: z.array(z.string().trim().min(1).max(80)).max(6).optional(),
-  sealInTee: z.boolean().optional()
+  sealInTee: z.boolean().optional(),
+  isAnonymous: z.boolean().optional()
 });
 
 const voteSchema = z.object({
   option: z.string().trim().min(1).max(80)
+});
+
+const updateRoleSchema = z.object({
+  role: z.enum(["ADMIN", "MEMBER"])
 });
 
 function truncateDid(did: string): string {
@@ -108,6 +119,8 @@ function toPostDto(
     body: string;
     pollOptions: string[];
     votesJson: string | null;
+    isAnonymous: boolean;
+    isConfidential: boolean;
     t3ReceiptId: string | null;
     merkleRoot: string | null;
     createdAt: Date;
@@ -129,13 +142,17 @@ function toPostDto(
     id: row.id,
     spaceId: row.spaceId,
     authorAlias: row.authorAlias,
-    authorDidPrefix: truncateDid(row.authorDidT3n),
+    authorDidPrefix: row.isAnonymous
+      ? "VC Anónimo Verificado"
+      : truncateDid(row.authorDidT3n),
     type: row.type,
     title: row.title,
     body: row.body,
     pollOptions: row.pollOptions.length > 0 ? row.pollOptions : undefined,
     pollVotes: row.pollOptions.length > 0 ? pollVotes : undefined,
     myVote: row.type === "POLL" ? (votesMap[viewerDidT3n] ?? null) : undefined,
+    isAnonymous: row.isAnonymous,
+    isConfidential: row.isConfidential,
     t3ReceiptId: row.t3ReceiptId,
     merkleRoot: row.merkleRoot,
     createdAt: row.createdAt.toISOString()
@@ -157,11 +174,51 @@ function canPostInSpace(
   if (spaceType === "NEIGHBORS") {
     return postType === "COMMUNITY_ALERT" || postType === "ANNOUNCEMENT";
   }
+  if (spaceType === "ENTERPRISE") {
+    if (postType === "WHISTLEBLOW" || postType === "CHECKIN") {
+      return true;
+    }
+    return isAdmin;
+  }
   // CLUB_DAO
   return (
     isAdmin &&
     (postType === "ANNOUNCEMENT" || postType === "MINUTES" || postType === "POLL")
   );
+}
+
+async function ensureSpaceDid(
+  spaceId: string,
+  name: string,
+  type: SpaceType,
+  ownerId: string
+): Promise<string | null> {
+  const current = await prisma.space.findUnique({
+    where: { id: spaceId },
+    select: { spaceDidT3n: true }
+  });
+  if (current?.spaceDidT3n) {
+    return current.spaceDidT3n;
+  }
+
+  const t3 = getT3Gateway();
+  const created = await t3.createIdentity(`space:${type}:${name}`);
+  await prisma.$transaction([
+    prisma.space.update({
+      where: { id: spaceId },
+      data: { spaceDidT3n: created.didT3n }
+    }),
+    prisma.t3TelemetryLog.create({
+      data: {
+        userId: ownerId,
+        operation: "CREATE_DID",
+        mode: "REAL",
+        creditsConsumed: created.creditsConsumed,
+        t3ReferenceId: created.didT3n
+      }
+    })
+  ]);
+  return created.didT3n;
 }
 
 async function ensureDefaultProtectionSpace(userId: string): Promise<void> {
@@ -180,15 +237,45 @@ async function ensureDefaultProtectionSpace(userId: string): Promise<void> {
   });
 
   if (!space) {
+    let spaceDidT3n: string | null = null;
+    let didCredits = 0;
+    try {
+      const t3 = getT3Gateway();
+      const idRes = await t3.createIdentity("space:PROTECTION:Mi Espacio de Protección");
+      spaceDidT3n = idRes.didT3n;
+      didCredits = idRes.creditsConsumed;
+    } catch {
+      spaceDidT3n = null;
+    }
+
     space = await prisma.space.create({
       data: {
         ownerId: user.id,
+        spaceDidT3n,
         name: "Mi Espacio de Protección",
         description: "Círculo principal de resguardo y guardianas verificadas.",
         type: "PROTECTION",
         maxMembers: SPACE_TEMPLATES.PROTECTION.maxMembers
       }
     });
+
+    if (spaceDidT3n) {
+      await prisma.t3TelemetryLog.create({
+        data: {
+          userId: user.id,
+          operation: "CREATE_DID",
+          mode: "REAL",
+          creditsConsumed: didCredits,
+          t3ReferenceId: spaceDidT3n
+        }
+      });
+    }
+  } else if (!space.spaceDidT3n) {
+    try {
+      await ensureSpaceDid(space.id, space.name, space.type, user.id);
+    } catch {
+      // No bloquear carga si T3 está temporalmente no disponible
+    }
   }
 
   await prisma.spaceMember.upsert({
@@ -293,6 +380,17 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       orderBy: { createdAt: "asc" }
     });
 
+    for (const sp of spaces) {
+      if (!sp.spaceDidT3n && sp.ownerId === auth.userId) {
+        try {
+          const did = await ensureSpaceDid(sp.id, sp.name, sp.type, sp.ownerId);
+          sp.spaceDidT3n = did;
+        } catch {
+          // Continuar sin interrumpir listado
+        }
+      }
+    }
+
     const summaries: SpaceSummaryDto[] = spaces.map((sp) => {
       const me = sp.members.find(
         (m) => m.userId === auth.userId || m.memberDidT3n === auth.didT3n
@@ -302,6 +400,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
       return {
         id: sp.id,
+        spaceDidT3n: sp.spaceDidT3n,
         name: sp.name,
         description: sp.description,
         type: sp.type,
@@ -333,28 +432,49 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     });
     const tpl = SPACE_TEMPLATES[parsed.data.type];
 
-    const created = await prisma.space.create({
-      data: {
-        ownerId: auth.userId,
-        name: parsed.data.name,
-        description: parsed.data.description?.trim() || null,
-        type: parsed.data.type,
-        maxMembers: tpl.maxMembers,
-        members: {
-          create: {
-            userId: auth.userId,
-            memberDidT3n: auth.didT3n,
-            aliasLabel: user?.aliasPublic ?? "Creador",
-            role: "OWNER",
-            vcRoleLabel: "PROPIETARIO",
-            status: "VERIFIED"
+    const t3 = getT3Gateway();
+    const spaceIdentity = await t3.createIdentity(
+      `space:${parsed.data.type}:${parsed.data.name}`
+    );
+
+    const created = await prisma.$transaction(async (tx) => {
+      const space = await tx.space.create({
+        data: {
+          ownerId: auth.userId,
+          spaceDidT3n: spaceIdentity.didT3n,
+          name: parsed.data.name,
+          description: parsed.data.description?.trim() || null,
+          type: parsed.data.type,
+          maxMembers: tpl.maxMembers,
+          members: {
+            create: {
+              userId: auth.userId,
+              memberDidT3n: auth.didT3n,
+              aliasLabel: user?.aliasPublic ?? "Creador",
+              role: "OWNER",
+              vcRoleLabel: "PROPIETARIO",
+              status: "VERIFIED"
+            }
           }
         }
-      }
+      });
+
+      await tx.t3TelemetryLog.create({
+        data: {
+          userId: auth.userId,
+          operation: "CREATE_DID",
+          mode: "REAL",
+          creditsConsumed: spaceIdentity.creditsConsumed,
+          t3ReferenceId: spaceIdentity.didT3n
+        }
+      });
+
+      return space;
     });
 
     const summary: SpaceSummaryDto = {
       id: created.id,
+      spaceDidT3n: created.spaceDidT3n,
       name: created.name,
       description: created.description,
       type: created.type,
@@ -403,6 +523,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
     const preview: JoinSpacePreviewResponse = {
       spaceId: invite.space.id,
+      spaceDidT3n: invite.space.spaceDidT3n,
       spaceName: invite.space.name,
       description: invite.space.description,
       spaceType: invite.space.type,
@@ -430,7 +551,10 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         space: {
           include: {
             owner: { select: { id: true, didT3n: true } },
-            members: { where: { status: "VERIFIED" }, select: { id: true, memberDidT3n: true } }
+            members: {
+              where: { status: "VERIFIED" },
+              select: { id: true, memberDidT3n: true }
+            }
           }
         }
       }
@@ -493,6 +617,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     if (alreadyMember && alreadyMember.status === "VERIFIED") {
       const existingRes: JoinSpaceResponse = {
         spaceId: invite.space.id,
+        spaceDidT3n: invite.space.spaceDidT3n,
         spaceName: invite.space.name,
         spaceType: invite.space.type,
         memberDidT3n: alreadyMember.memberDidT3n,
@@ -510,8 +635,9 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
+    const issuerDidT3n = invite.space.spaceDidT3n ?? invite.space.owner.didT3n;
     const credential = await t3.issueGuardianCredential({
-      ownerDidT3n: invite.space.owner.didT3n,
+      ownerDidT3n: issuerDidT3n,
       contactDidT3n: memberDidT3n,
       aliasLabel: `${tpl.vcRoleLabel}:${aliasLabel}`
     });
@@ -579,6 +705,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
     const response: JoinSpaceResponse = {
       spaceId: invite.space.id,
+      spaceDidT3n: invite.space.spaceDidT3n,
       spaceName: invite.space.name,
       spaceType: invite.space.type,
       memberDidT3n,
@@ -622,9 +749,17 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
           })
         : Promise.resolve([]),
       prisma.spacePost.findMany({
-        where: { spaceId: space.id },
+        where: isAdmin
+          ? { spaceId: space.id }
+          : {
+              spaceId: space.id,
+              OR: [
+                { isConfidential: false },
+                { isConfidential: true, authorUserId: auth.userId }
+              ]
+            },
         orderBy: { createdAt: "desc" },
-        take: 30
+        take: 40
       })
     ]);
 
@@ -654,6 +789,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     const detail: SpaceDetailResponse = {
       space: {
         id: space.id,
+        spaceDidT3n: space.spaceDidT3n,
         name: space.name,
         description: space.description,
         type: space.type,
@@ -702,7 +838,8 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       found.space.type === "PROTECTION"
         ? 1
         : Math.min(requestedUses, found.space.maxMembers);
-    const expiresInHours = bParsed.data.expiresInHours ?? (tpl.defaultReusable ? 168 : 24);
+    const expiresInHours =
+      bParsed.data.expiresInHours ?? (tpl.defaultReusable ? 168 : 24);
     const expiresAt = new Date(Date.now() + expiresInHours * 3600_000);
 
     const rawCode = randomBytes(18).toString("base64url");
@@ -775,11 +912,16 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       select: { aliasPublic: true }
     });
 
+    const isWhistleblow = bParsed.data.type === "WHISTLEBLOW";
+    const isConfidential = isWhistleblow;
+    const isAnonymous = isWhistleblow && Boolean(bParsed.data.isAnonymous);
+
     const shouldSealInTee =
       Boolean(bParsed.data.sealInTee) ||
       bParsed.data.type === "MINUTES" ||
       bParsed.data.type === "COMMUNITY_ALERT" ||
-      bParsed.data.type === "POLL";
+      bParsed.data.type === "POLL" ||
+      isWhistleblow;
 
     let t3ReceiptId: string | null = null;
     let merkleRoot: string | null = null;
@@ -787,30 +929,45 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
     if (shouldSealInTee) {
       const t3 = getT3Gateway();
+      const teeActorDid = isAnonymous
+        ? (found.space.spaceDidT3n ?? auth.didT3n)
+        : auth.didT3n;
       const invocation = await t3.invokeAgentCommand({
-        userDidT3n: auth.didT3n,
+        userDidT3n: teeActorDid,
         action: `space_${bParsed.data.type.toLowerCase()}`,
         mode: "REAL",
         isDuress: false,
-        triggerSource: "SPACE_POST"
+        triggerSource: isWhistleblow ? "ENTERPRISE_WHISTLEBLOW" : "SPACE_POST"
       });
       t3ReceiptId = invocation.t3InvokeId;
       merkleRoot = invocation.merkleRoot;
       creditsConsumed = invocation.creditsConsumed;
     }
 
+    const storedAuthorUserId = isAnonymous ? null : auth.userId;
+    const storedAuthorAlias = isAnonymous
+      ? "Anónimo Verificado (VC)"
+      : (user?.aliasPublic ?? "Miembro");
+    const storedAuthorDid = isAnonymous
+      ? `anon_vc_${sha256Hex(
+          `${found.space.id}:${auth.didT3n}:${randomBytes(8).toString("hex")}`
+        ).slice(0, 20)}`
+      : auth.didT3n;
+
     const post = await prisma.$transaction(async (tx) => {
       const created = await tx.spacePost.create({
         data: {
           spaceId: found.space.id,
-          authorUserId: auth.userId,
-          authorAlias: user?.aliasPublic ?? "Miembro",
-          authorDidT3n: auth.didT3n,
+          authorUserId: storedAuthorUserId,
+          authorAlias: storedAuthorAlias,
+          authorDidT3n: storedAuthorDid,
           type: bParsed.data.type,
           title: bParsed.data.title,
           body: bParsed.data.body,
           pollOptions,
           votesJson: bParsed.data.type === "POLL" ? "{}" : null,
+          isAnonymous,
+          isConfidential,
           t3ReceiptId,
           merkleRoot
         }
@@ -819,7 +976,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       if (shouldSealInTee && t3ReceiptId) {
         await tx.t3TelemetryLog.create({
           data: {
-            userId: auth.userId,
+            userId: isAnonymous ? found.space.ownerId : auth.userId,
             operation: "INVOKE",
             mode: "REAL",
             creditsConsumed,
@@ -878,6 +1035,73 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
     return reply.code(200).send(toPostDto(updated, auth.didT3n));
   });
+
+  app.patch(
+    "/api/spaces/:spaceId/members/:memberId/role",
+    async (request, reply) => {
+      const auth = await requireAuth(request, reply);
+      if (!auth) return;
+
+      const paramsSchema = z.object({
+        spaceId: z.string().min(4),
+        memberId: z.string().min(4)
+      });
+      const pParsed = paramsSchema.safeParse(request.params);
+      const bParsed = updateRoleSchema.safeParse(request.body);
+      if (!pParsed.success || !bParsed.success) {
+        return reply.code(400).send({ error: "Solicitud de rol inválida" });
+      }
+
+      const found = await findAccessibleSpace(
+        pParsed.data.spaceId,
+        auth.userId,
+        auth.didT3n
+      );
+      if (!found) {
+        return reply.code(404).send({ error: "Espacio no encontrado" });
+      }
+      if (found.myRole !== "OWNER") {
+        return reply.code(403).send({
+          error: "Solo el propietario del Espacio puede asignar administradores"
+        });
+      }
+
+      const member = await prisma.spaceMember.findFirst({
+        where: {
+          id: pParsed.data.memberId,
+          spaceId: found.space.id,
+          status: "VERIFIED"
+        }
+      });
+      if (!member) {
+        return reply.code(404).send({ error: "Miembro no encontrado" });
+      }
+      if (member.role === "OWNER") {
+        return reply
+          .code(400)
+          .send({ error: "No puedes modificar el rol del propietario" });
+      }
+
+      const updated = await prisma.spaceMember.update({
+        where: { id: member.id },
+        data: { role: bParsed.data.role }
+      });
+
+      const dto: SpaceMemberDto = {
+        id: updated.id,
+        userId: updated.userId,
+        memberDidT3n: updated.memberDidT3n,
+        aliasLabel: updated.aliasLabel,
+        role: updated.role,
+        vcRoleLabel: updated.vcRoleLabel,
+        vcReceiptId: updated.vcReceiptId,
+        status: updated.status,
+        joinedAt: updated.createdAt.toISOString()
+      };
+
+      return reply.code(200).send(dto);
+    }
+  );
 
   app.delete("/api/spaces/:spaceId/members/:memberId", async (request, reply) => {
     const auth = await requireAuth(request, reply);

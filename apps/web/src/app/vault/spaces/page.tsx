@@ -8,20 +8,25 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Fingerprint,
   Layers,
+  Lock,
   Megaphone,
   MessageCircle,
   Plus,
   QrCode,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
+  UserCog,
   Users,
   Vote
 } from "lucide-react";
 import type {
   CreateSpaceInviteResponse,
   SpaceDetailResponse,
+  SpaceMemberDto,
   SpacePostType,
   SpaceSummaryDto,
   SpaceType
@@ -64,6 +69,12 @@ const TEMPLATE_META: Record<
     subtitle: "Máx. 250 socios · QR + Actas + Votos",
     badgeClass: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
     defaultReusable: true
+  },
+  ENTERPRISE: {
+    label: "Empresas / Cumplimiento",
+    subtitle: "Máx. 500 · Denuncias + Terreno + Actas",
+    badgeClass: "bg-indigo-500/20 text-indigo-300 border-indigo-500/30",
+    defaultReusable: true
   }
 };
 
@@ -84,7 +95,7 @@ function SpacesContent() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
-  const [newType, setNewType] = useState<SpaceType>("CLUB_DAO");
+  const [newType, setNewType] = useState<SpaceType>("ENTERPRISE");
 
   // Invitación & QR
   const [inviteMaxUses, setInviteMaxUses] = useState<number>(25);
@@ -97,6 +108,7 @@ function SpacesContent() {
   const [postTitle, setPostTitle] = useState("");
   const [postBody, setPostBody] = useState("");
   const [pollOptionsText, setPollOptionsText] = useState("A favor\nEn contra");
+  const [isAnonymous, setIsAnonymous] = useState(true);
 
   const loadSpaces = useCallback(
     async (preferId?: string) => {
@@ -144,7 +156,9 @@ function SpacesContent() {
             ? "COMMUNITY_ALERT"
             : t === "CLUB_DAO"
               ? "MINUTES"
-              : "ANNOUNCEMENT"
+              : t === "ENTERPRISE"
+                ? "WHISTLEBLOW"
+                : "ANNOUNCEMENT"
       );
       setInviteMaxUses(TEMPLATE_META[t].defaultReusable ? 50 : 1);
     } catch (err) {
@@ -180,7 +194,9 @@ function SpacesContent() {
       setNewName("");
       setNewDesc("");
       setCreateOpen(false);
-      setFeedback(`Espacio "${created.name}" creado correctamente.`);
+      setFeedback(
+        `Espacio "${created.name}" creado con DID propio (${created.spaceDidT3n?.slice(0, 20) ?? "T3N"}...).`
+      );
       await loadSpaces(created.id);
     } catch (err) {
       setError(
@@ -221,9 +237,12 @@ function SpacesContent() {
       await apiClient.createSpacePost(detail.space.id, {
         type: "CHECKIN",
         title: "Llegué bien",
-        body: "Confirmación rápida de bienestar en el grupo familiar."
+        body:
+          detail.space.type === "ENTERPRISE"
+            ? "Check-in de seguridad en terreno confirmado."
+            : "Confirmación rápida de bienestar en el grupo familiar."
       });
-      setFeedback("Check-in enviado al grupo.");
+      setFeedback("Check-in enviado al espacio.");
       await loadDetail(detail.space.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error enviando check-in");
@@ -247,15 +266,22 @@ function SpacesContent() {
               .filter(Boolean)
           : undefined;
 
-      await apiClient.createSpacePost(detail.space.id, {
+      const created = await apiClient.createSpacePost(detail.space.id, {
         type: postType,
         title: postTitle.trim(),
         body: postBody.trim(),
-        pollOptions
+        pollOptions,
+        isAnonymous: postType === "WHISTLEBLOW" ? isAnonymous : false
       });
       setPostTitle("");
       setPostBody("");
-      setFeedback("Publicación registrada en el espacio.");
+      if (postType === "WHISTLEBLOW") {
+        setFeedback(
+          `Denuncia confidencial sellada en TEE (${created.merkleRoot?.slice(0, 14) ?? created.t3ReceiptId ?? "OK"}...). Solo Comité/RRHH y Admins pueden revisarla.`
+        );
+      } else {
+        setFeedback("Publicación registrada en el espacio.");
+      }
       await loadDetail(detail.space.id);
     } catch (err) {
       setError(
@@ -274,6 +300,25 @@ function SpacesContent() {
       await loadDetail(detail.space.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar voto");
+    }
+  }
+
+  async function handleToggleRole(member: SpaceMemberDto) {
+    if (!detail) return;
+    setError(null);
+    const nextRole = member.role === "ADMIN" ? "MEMBER" : "ADMIN";
+    try {
+      await apiClient.updateSpaceMemberRole(detail.space.id, member.id, {
+        role: nextRole
+      });
+      setFeedback(
+        `${member.aliasLabel} ahora tiene rol ${nextRole === "ADMIN" ? "ADMIN" : "MIEMBRO"}.`
+      );
+      await loadDetail(detail.space.id);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo actualizar el rol"
+      );
     }
   }
 
@@ -302,6 +347,7 @@ function SpacesContent() {
     setTimeout(() => setCopiedInvite(false), 2000);
   }
 
+  const isOwner = detail?.space.myRole === "OWNER";
   const isAdmin =
     detail?.space.myRole === "OWNER" || detail?.space.myRole === "ADMIN";
   const activeSpaceType = detail?.space.type;
@@ -309,7 +355,8 @@ function SpacesContent() {
     detail &&
     (isAdmin ||
       activeSpaceType === "FAMILY" ||
-      activeSpaceType === "NEIGHBORS");
+      activeSpaceType === "NEIGHBORS" ||
+      activeSpaceType === "ENTERPRISE");
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -329,7 +376,7 @@ function SpacesContent() {
                 Ecosistema · Mis Espacios
               </h1>
               <p className="text-xs text-slate-400">
-                Protección, Familia, Vecinos y Clubes/DAOs en tu did:t3n
+                Protección, Familia, Vecinos, Clubes/DAOs y Empresas
               </p>
             </div>
           </div>
@@ -362,7 +409,7 @@ function SpacesContent() {
             className="space-y-3 rounded-2xl border border-teal-500/40 bg-slate-900 p-4"
           >
             <h2 className="text-xs font-bold uppercase tracking-wider text-teal-300">
-              Crear nuevo Espacio Soberano
+              Crear nuevo Espacio Soberano (con DID propio)
             </h2>
             <div className="grid grid-cols-2 gap-2">
               {(Object.keys(TEMPLATE_META) as SpaceType[]).map((t) => (
@@ -393,7 +440,7 @@ function SpacesContent() {
               maxLength={60}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Nombre (ej. Club Deportivo Andino, Junta Vecinos #4)"
+              placeholder="Nombre (ej. Empresa Andina SpA, Club Deportivo, Junta #4)"
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-teal-500"
             />
             <input
@@ -409,7 +456,7 @@ function SpacesContent() {
               disabled={busy}
               className="w-full rounded-xl bg-teal-600 py-2.5 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50"
             >
-              {busy ? "Creando espacio..." : "Crear Espacio"}
+              {busy ? "Provisionando DID y creando..." : "Crear Espacio con did:t3n"}
             </button>
           </form>
         )}
@@ -456,22 +503,36 @@ function SpacesContent() {
 
         {detail && (
           <>
+            {/* Franja DID Soberano del Espacio */}
+            <section className="rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-teal-300">
+                  <Fingerprint className="h-3.5 w-3.5" />
+                  DID Soberano del Espacio (Emisor VC)
+                </span>
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+                  Rol: {detail.space.myRole}
+                </span>
+              </div>
+              <p className="mt-1 truncate font-mono text-[10px] text-sky-300">
+                {detail.space.spaceDidT3n ?? "Pendiente de provisión T3N"}
+              </p>
+            </section>
+
             {/* Invitaciones + QR */}
             {isAdmin && (
               <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="flex items-center gap-1.5 text-xs font-bold text-white">
-                      <QrCode className="h-4 w-4 text-teal-400" />
-                      Invitar por Enlace o QR
-                    </h2>
-                    <p className="text-[11px] text-slate-400">
-                      Cada miembro crea/conecta su did:t3n y recibe VC{" "}
-                      <code className="text-teal-300">
-                        {detail.space.vcRoleLabel}
-                      </code>
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="flex items-center gap-1.5 text-xs font-bold text-white">
+                    <QrCode className="h-4 w-4 text-teal-400" />
+                    Invitar por Enlace o QR
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Cada miembro crea/conecta su did:t3n y recibe VC{" "}
+                    <code className="text-teal-300">
+                      {detail.space.vcRoleLabel}
+                    </code>
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -484,6 +545,9 @@ function SpacesContent() {
                       <option value={10}>QR grupal (10 cupos)</option>
                       <option value={50}>QR grupal (50 cupos)</option>
                       <option value={100}>QR grupal (100 cupos)</option>
+                      {detail.space.maxMembers >= 250 && (
+                        <option value={250}>QR grupal (250 cupos)</option>
+                      )}
                     </select>
                   )}
                   <button
@@ -550,14 +614,18 @@ function SpacesContent() {
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                   Actividad del Espacio
                 </h2>
-                {detail.space.type === "FAMILY" && (
+                {(detail.space.type === "FAMILY" ||
+                  detail.space.type === "ENTERPRISE") && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleQuickFamilyCheckin()}
                     className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Llegué bien
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {detail.space.type === "ENTERPRISE"
+                      ? "Check-in Terreno"
+                      : "Llegué bien"}
                   </button>
                 )}
                 {detail.space.type === "PROTECTION" && (
@@ -576,6 +644,32 @@ function SpacesContent() {
                   className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3"
                 >
                   <div className="flex flex-wrap gap-1.5">
+                    {detail.space.type === "ENTERPRISE" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setPostType("WHISTLEBLOW")}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                            postType === "WHISTLEBLOW"
+                              ? "bg-indigo-600 text-white"
+                              : "bg-slate-800 text-slate-400"
+                          }`}
+                        >
+                          Denuncia Confidencial
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPostType("CHECKIN")}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                            postType === "CHECKIN"
+                              ? "bg-amber-600 text-white"
+                              : "bg-slate-800 text-slate-400"
+                          }`}
+                        >
+                          Terreno
+                        </button>
+                      </>
+                    )}
                     {detail.space.type === "FAMILY" && (
                       <button
                         type="button"
@@ -589,7 +683,8 @@ function SpacesContent() {
                         Check-in
                       </button>
                     )}
-                    {detail.space.type === "NEIGHBORS" && (
+                    {(detail.space.type === "NEIGHBORS" ||
+                      (detail.space.type === "ENTERPRISE" && isAdmin)) && (
                       <button
                         type="button"
                         onClick={() => setPostType("COMMUNITY_ALERT")}
@@ -599,47 +694,69 @@ function SpacesContent() {
                             : "bg-slate-800 text-slate-400"
                         }`}
                       >
-                        Alerta Barrial (TEE)
+                        {detail.space.type === "ENTERPRISE"
+                          ? "Alerta Interna (TEE)"
+                          : "Alerta Barrial (TEE)"}
                       </button>
                     )}
-                    {detail.space.type === "CLUB_DAO" && isAdmin && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setPostType("MINUTES")}
-                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                            postType === "MINUTES"
-                              ? "bg-teal-600 text-white"
-                              : "bg-slate-800 text-slate-400"
-                          }`}
-                        >
-                          Acta (TEE)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPostType("POLL")}
-                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                            postType === "POLL"
-                              ? "bg-indigo-600 text-white"
-                              : "bg-slate-800 text-slate-400"
-                          }`}
-                        >
-                          Votación (TEE)
-                        </button>
-                      </>
+                    {(detail.space.type === "CLUB_DAO" ||
+                      detail.space.type === "ENTERPRISE") &&
+                      isAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setPostType("MINUTES")}
+                            className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                              postType === "MINUTES"
+                                ? "bg-teal-600 text-white"
+                                : "bg-slate-800 text-slate-400"
+                            }`}
+                          >
+                            Acta (TEE)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPostType("POLL")}
+                            className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                              postType === "POLL"
+                                ? "bg-indigo-600 text-white"
+                                : "bg-slate-800 text-slate-400"
+                            }`}
+                          >
+                            Votación (TEE)
+                          </button>
+                        </>
+                      )}
+                    {(isAdmin || detail.space.type !== "ENTERPRISE") && (
+                      <button
+                        type="button"
+                        onClick={() => setPostType("ANNOUNCEMENT")}
+                        className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                          postType === "ANNOUNCEMENT"
+                            ? "bg-sky-600 text-white"
+                            : "bg-slate-800 text-slate-400"
+                        }`}
+                      >
+                        Aviso
+                      </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setPostType("ANNOUNCEMENT")}
-                      className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                        postType === "ANNOUNCEMENT"
-                          ? "bg-sky-600 text-white"
-                          : "bg-slate-800 text-slate-400"
-                      }`}
-                    >
-                      Aviso
-                    </button>
                   </div>
+
+                  {postType === "WHISTLEBLOW" && (
+                    <label className="flex items-start gap-2 rounded-lg border border-indigo-500/40 bg-indigo-950/40 p-2.5 text-[11px] text-indigo-100">
+                      <input
+                        type="checkbox"
+                        checked={isAnonymous}
+                        onChange={(e) => setIsAnonymous(e.target.checked)}
+                        className="mt-0.5 accent-indigo-500"
+                      />
+                      <span>
+                        <strong>Modo Anónimo Verificable (Zero-Knowledge):</strong>{" "}
+                        oculta tu alias y DID incluso ante RRHH/Cumplimiento,
+                        sellando en TEE que eres colaborador verificado.
+                      </span>
+                    </label>
+                  )}
 
                   <input
                     type="text"
@@ -648,16 +765,24 @@ function SpacesContent() {
                     maxLength={120}
                     value={postTitle}
                     onChange={(e) => setPostTitle(e.target.value)}
-                    placeholder="Título breve"
+                    placeholder={
+                      postType === "WHISTLEBLOW"
+                        ? "Asunto del reporte confidencial (ref. Ley Karin)"
+                        : "Título breve"
+                    }
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-teal-500"
                   />
                   <textarea
                     required
                     rows={2}
-                    maxLength={1500}
+                    maxLength={2000}
                     value={postBody}
                     onChange={(e) => setPostBody(e.target.value)}
-                    placeholder="Mensaje, acuerdo o detalle..."
+                    placeholder={
+                      postType === "WHISTLEBLOW"
+                        ? "Describe hechos, fechas o área involucrada..."
+                        : "Mensaje, acuerdo o detalle..."
+                    }
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-teal-500"
                   />
 
@@ -678,26 +803,40 @@ function SpacesContent() {
                   <button
                     type="submit"
                     disabled={busy}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-800 py-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
+                    className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold text-white disabled:opacity-50 ${
+                      postType === "WHISTLEBLOW"
+                        ? "bg-indigo-600 hover:bg-indigo-500"
+                        : "bg-slate-800 hover:bg-slate-700"
+                    }`}
                   >
-                    <Megaphone className="h-3.5 w-3.5 text-teal-400" />
-                    Publicar en Espacio
+                    {postType === "WHISTLEBLOW" ? (
+                      <Lock className="h-3.5 w-3.5" />
+                    ) : (
+                      <Megaphone className="h-3.5 w-3.5 text-teal-400" />
+                    )}
+                    {postType === "WHISTLEBLOW"
+                      ? "Enviar Denuncia Confidencial (TEE)"
+                      : "Publicar en Espacio"}
                   </button>
                 </form>
               )}
 
               {detail.posts.length === 0 ? (
                 <p className="py-3 text-center text-xs text-slate-500">
-                  Aún no hay publicaciones en este espacio.
+                  Aún no hay publicaciones visibles en este espacio.
                 </p>
               ) : (
                 <div className="space-y-2.5">
                   {detail.posts.map((post) => (
                     <div
                       key={post.id}
-                      className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs"
+                      className={`space-y-2 rounded-xl border p-3 text-xs ${
+                        post.isConfidential
+                          ? "border-indigo-500/40 bg-indigo-950/20"
+                          : "border-slate-800 bg-slate-950"
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1 font-bold text-white">
                           {post.type === "COMMUNITY_ALERT" && (
                             <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
@@ -705,11 +844,21 @@ function SpacesContent() {
                           {post.type === "POLL" && (
                             <Vote className="h-3.5 w-3.5 text-indigo-400" />
                           )}
+                          {post.type === "WHISTLEBLOW" && (
+                            <ShieldCheck className="h-3.5 w-3.5 text-indigo-400" />
+                          )}
                           {post.title}
                         </span>
-                        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
-                          {post.type}
-                        </span>
+                        <div className="flex items-center gap-1">
+                          {post.isConfidential && (
+                            <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[9px] font-bold text-indigo-300">
+                              CONFIDENCIAL · CUMPLIMIENTO
+                            </span>
+                          )}
+                          <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
+                            {post.type}
+                          </span>
+                        </div>
                       </div>
                       <p className="text-slate-300">{post.body}</p>
 
@@ -776,6 +925,11 @@ function SpacesContent() {
                       <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
                         {member.vcRoleLabel}
                       </span>
+                      {member.role !== "MEMBER" && (
+                        <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[10px] font-bold text-indigo-300">
+                          {member.role}
+                        </span>
+                      )}
                     </div>
                     <p className="truncate font-mono text-[10px] text-sky-300">
                       {member.memberDidT3n}
@@ -788,14 +942,28 @@ function SpacesContent() {
                   </div>
 
                   {isAdmin && member.role !== "OWNER" && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRevokeMember(member.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-950/60 hover:text-rose-300"
-                      aria-label={`Revocar a ${member.aliasLabel}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {isOwner && (
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleRole(member)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-indigo-200 hover:bg-slate-700"
+                        >
+                          <UserCog className="h-3 w-3" />
+                          {member.role === "ADMIN"
+                            ? "Quitar Admin"
+                            : "Hacer Admin"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleRevokeMember(member.id)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-950/60 hover:text-rose-300"
+                        aria-label={`Revocar a ${member.aliasLabel}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}

@@ -303,6 +303,7 @@ export interface T3MetricsResponse {
   usersCount: number;
   verifiedGuardiansCount: number;
   spacesCount?: number;
+  spaceDidsCount?: number;
   verifiedSpaceMembersCount?: number;
   uniqueDidsTotal: number;
   sealedEvidencesCount: number;
@@ -315,7 +316,12 @@ export interface T3MetricsResponse {
   generatedAt: string;
 }
 
-export type SpaceType = "PROTECTION" | "FAMILY" | "NEIGHBORS" | "CLUB_DAO";
+export type SpaceType =
+  | "PROTECTION"
+  | "FAMILY"
+  | "NEIGHBORS"
+  | "CLUB_DAO"
+  | "ENTERPRISE";
 
 export type SpaceMemberRole = "OWNER" | "ADMIN" | "MEMBER";
 
@@ -324,10 +330,12 @@ export type SpacePostType =
   | "CHECKIN"
   | "COMMUNITY_ALERT"
   | "MINUTES"
-  | "POLL";
+  | "POLL"
+  | "WHISTLEBLOW";
 
 export interface SpaceSummaryDto {
   id: string;
+  spaceDidT3n: string | null;
   name: string;
   description: string | null;
   type: SpaceType;
@@ -370,6 +378,8 @@ export interface SpacePostDto {
   pollOptions?: string[];
   pollVotes?: Record<string, number>;
   myVote?: string | null;
+  isAnonymous?: boolean;
+  isConfidential?: boolean;
   t3ReceiptId: string | null;
   merkleRoot: string | null;
   createdAt: string;
@@ -404,6 +414,7 @@ export interface CreateSpaceInviteResponse {
 
 export interface JoinSpacePreviewResponse {
   spaceId: string;
+  spaceDidT3n: string | null;
   spaceName: string;
   description: string | null;
   spaceType: SpaceType;
@@ -420,6 +431,7 @@ export interface JoinSpaceRequest {
 
 export interface JoinSpaceResponse {
   spaceId: string;
+  spaceDidT3n: string | null;
   spaceName: string;
   spaceType: SpaceType;
   memberDidT3n: string;
@@ -435,8 +447,13 @@ export interface CreateSpacePostRequest {
   body: string;
   pollOptions?: string[];
   sealInTee?: boolean;
+  isAnonymous?: boolean;
 }
 
 export interface VoteSpacePostRequest {
   option: string;
+}
+
+export interface UpdateSpaceMemberRoleRequest {
+  role: "ADMIN" | "MEMBER";
 }

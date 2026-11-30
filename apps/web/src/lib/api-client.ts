@@ -30,6 +30,7 @@ import type {
   SavePolicyRequest,
   SealEvidenceRequest,
   SpaceDetailResponse,
+  SpaceMemberDto,
   SpacePostDto,
   SpaceSummaryDto,
   StartJourneyRequest,
@@ -40,6 +41,7 @@ import type {
   UnlockResponse,
   UpdateCamouflageRequest,
   UpdateContactPhoneRequest,
+  UpdateSpaceMemberRoleRequest,
   UserProfileResponse,
   VerifyEvidenceResponse,
   VoteSpacePostRequest,
@@ -386,6 +388,21 @@ export const apiClient = {
       `/api/spaces/${encodeURIComponent(spaceId)}/posts/${encodeURIComponent(postId)}/vote`,
       {
         method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  updateSpaceMemberRole(
+    spaceId: string,
+    memberId: string,
+    body: UpdateSpaceMemberRoleRequest
+  ): Promise<SpaceMemberDto> {
+    return requestJson<SpaceMemberDto>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(memberId)}/role`,
+      {
+        method: "PATCH",
         body: JSON.stringify(body)
       },
       true

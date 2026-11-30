@@ -10,6 +10,7 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
       usersCount,
       verifiedGuardiansCount,
       spacesCount,
+      spaceDidsCount,
       verifiedSpaceMembersCount,
       sealedEvidencesCount,
       policiesDelegatedCount,
@@ -20,6 +21,7 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
       prisma.user.count(),
       prisma.trustedContact.count({ where: { status: "VERIFIED" } }),
       prisma.space.count(),
+      prisma.space.count({ where: { spaceDidT3n: { not: null } } }),
       prisma.spaceMember.count({
         where: {
           status: "VERIFIED",
@@ -42,9 +44,13 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
       usersCount,
       verifiedGuardiansCount,
       spacesCount,
+      spaceDidsCount,
       verifiedSpaceMembersCount,
       uniqueDidsTotal:
-        usersCount + verifiedGuardiansCount + verifiedSpaceMembersCount,
+        usersCount +
+        verifiedGuardiansCount +
+        spaceDidsCount +
+        verifiedSpaceMembersCount,
       sealedEvidencesCount,
       policiesDelegatedCount,
       invocationsCount,

@@ -23,7 +23,8 @@ function JoinSpaceContent() {
     PROTECTION: t("Protección Personal", "Personal Protection"),
     FAMILY: t("Familia y Amigos", "Family & Friends"),
     NEIGHBORS: t("Comunidad / Vecinos", "Neighbors / Community"),
-    CLUB_DAO: t("Club Deportivo / DAO", "Sports Club / DAO")
+    CLUB_DAO: t("Club Deportivo / DAO", "Sports Club / DAO"),
+    ENTERPRISE: t("Empresas / Cumplimiento", "Enterprise / Compliance")
   };
 
   const [preview, setPreview] = useState<JoinSpacePreviewResponse | null>(null);
@@ -118,6 +119,11 @@ function JoinSpaceContent() {
                 {t("Invita:", "Invited by:")}{" "}
                 <strong className="text-white">{preview.ownerAlias}</strong>
               </p>
+              {preview.spaceDidT3n && (
+                <p className="truncate font-mono text-[10px] text-sky-300">
+                  {t("DID Emisor:", "Issuer DID:")} {preview.spaceDidT3n}
+                </p>
+              )}
               <p>
                 {t("Credencial a emitir:", "Credential to issue:")}{" "}
                 <code className="text-teal-300">{preview.vcRoleLabel}</code>
@@ -195,6 +201,16 @@ function JoinSpaceContent() {
                   {joined.memberDidT3n}
                 </p>
               </div>
+              {joined.spaceDidT3n && (
+                <div>
+                  <span className="text-slate-400">
+                    {t("DID Soberano del Espacio (Emisor):", "Space Sovereign DID (Issuer):")}
+                  </span>
+                  <p className="break-all font-mono text-[11px] text-slate-300">
+                    {joined.spaceDidT3n}
+                  </p>
+                </div>
+              )}
               <div>
                 <span className="text-slate-400">
                   {t("Recibo T3 Verify (VC):", "T3 Verify Receipt (VC):")}

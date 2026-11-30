@@ -103,6 +103,9 @@ export default function ImpactDashboardPage() {
                   {t("guardianas", "guardians")} +{" "}
                   {metrics.verifiedSpaceMembersCount ?? 0}{" "}
                   {t("miembros", "members")}
+                  {(metrics.spaceDidsCount ?? 0) > 0
+                    ? ` + ${metrics.spaceDidsCount} ${t("espacios", "spaces")}`
+                    : ""}
                 </p>
               </div>
 

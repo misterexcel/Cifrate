@@ -43,6 +43,7 @@ enum SpaceType {
   FAMILY
   NEIGHBORS
   CLUB_DAO
+  ENTERPRISE
 }
 
 enum SpaceMemberRole {
@@ -57,6 +58,7 @@ enum SpacePostType {
   COMMUNITY_ALERT
   MINUTES
   POLL
+  WHISTLEBLOW
 }
 
 model User {
@@ -184,6 +186,7 @@ model Space {
   id          String        @id @default(cuid())
   ownerId     String
   owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  spaceDidT3n String?       @unique
   name        String
   description String?
   type        SpaceType
@@ -233,20 +236,22 @@ model SpaceInvite {
 }
 
 model SpacePost {
-  id           String        @id @default(cuid())
-  spaceId      String
-  space        Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  authorUserId String?
-  authorAlias  String
-  authorDidT3n String
-  type         SpacePostType
-  title        String
-  body         String
-  pollOptions  String[]      @default([])
-  votesJson    String?
-  t3ReceiptId  String?
-  merkleRoot   String?
-  createdAt    DateTime      @default(now())
+  id             String        @id @default(cuid())
+  spaceId        String
+  space          Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  authorUserId   String?
+  authorAlias    String
+  authorDidT3n   String
+  type           SpacePostType
+  title          String
+  body           String
+  pollOptions    String[]      @default([])
+  votesJson      String?
+  isAnonymous    Boolean       @default(false)
+  isConfidential Boolean       @default(false)
+  t3ReceiptId    String?
+  merkleRoot     String?
+  createdAt      DateTime      @default(now())
 
   @@index([spaceId, createdAt])
 }
