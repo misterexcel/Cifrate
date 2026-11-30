@@ -11,8 +11,10 @@ import {
   Check,
   CloudSun,
   Compass,
+  Download,
   Lock,
   Phone,
+  PlayCircle,
   ShieldCheck,
   Smartphone,
   Users,
@@ -264,6 +266,33 @@ export function LandingPage() {
                 >
                   <BarChart3 className="h-4 w-4 text-teal-700" />
                   {t("Ver métricas T3 en vivo", "Live T3 Metrics")}
+                </Link>
+
+                <Link
+                  href="/vault/drill"
+                  className="inline-flex items-center gap-2 rounded-full border border-teal-700/30 bg-teal-50 px-5 py-3.5 text-sm font-semibold text-teal-900 transition hover:bg-teal-100"
+                >
+                  <PlayCircle className="h-4 w-4 text-teal-700" />
+                  {t("Simulacro 2 min", "2-Min Drill")}
+                </Link>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+                <a
+                  href="https://github.com/misterexcel/Cifrate/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-[#0B1220]"
+                >
+                  <Download className="h-3.5 w-3.5 text-teal-700" />
+                  {t("Descargar Android APK v2.0", "Download Android APK v2.0")}
+                </a>
+                <span className="text-slate-300">·</span>
+                <Link
+                  href="/verify"
+                  className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-[#0B1220]"
+                >
+                  {t("Verificar sello forense (/verify)", "Verify forensic seal (/verify)")}
                 </Link>
               </div>
 
