@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { EvidenceRecordDto } from "@cifrate/shared";
+import type { EvidenceRecordDto, VerifyEvidenceResponse } from "@cifrate/shared";
 import { env } from "../config/env.js";
 import { requireAuth } from "../lib/auth-guard.js";
 import { sha256Hex } from "../lib/crypto.js";
@@ -45,6 +45,81 @@ function toEvidenceDto(row: {
 }
 
 export async function evidenceRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/api/evidence/verify", async (request, reply) => {
+    const querySchema = z.object({
+      hash: z
+        .string()
+        .trim()
+        .regex(/^[0-9a-fA-F]{64}$/, "Hash SHA-256 inválido")
+        .optional(),
+      merkle: z
+        .string()
+        .trim()
+        .min(8, "Merkle Root inválido")
+        .max(128)
+        .optional()
+    });
+
+    const parsed = querySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error:
+          parsed.error.issues[0]?.message ?? "Parámetros de verificación inválidos"
+      });
+    }
+
+    const hashNormalized = parsed.data.hash?.toLowerCase();
+    const merkleNormalized = parsed.data.merkle;
+    if (!hashNormalized && !merkleNormalized) {
+      return reply.code(400).send({
+        error: "Debes proporcionar al menos un hash SHA-256 o un Merkle Root"
+      });
+    }
+
+    const whereClause =
+      hashNormalized && merkleNormalized
+        ? {
+            ciphertextHashSha256: hashNormalized,
+            merkleRoot: merkleNormalized
+          }
+        : hashNormalized
+          ? { ciphertextHashSha256: hashNormalized }
+          : { merkleRoot: merkleNormalized };
+
+    const record = await prisma.evidenceRecord.findFirst({
+      where: whereClause,
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: { select: { didT3n: true } }
+      }
+    });
+
+    if (!record) {
+      const notFound: VerifyEvidenceResponse = { verified: false };
+      return reply.code(200).send(notFound);
+    }
+
+    const did = record.user.didT3n;
+    const ownerDidPrefix =
+      did.length > 22 ? `${did.slice(0, 14)}...${did.slice(-6)}` : did;
+
+    const verifiedResponse: VerifyEvidenceResponse = {
+      verified: true,
+      evidenceId: record.id,
+      evidenceType: record.evidenceType,
+      mode: record.mode,
+      cipherAlgorithm: record.cipherAlgorithm,
+      ciphertextHashSha256: record.ciphertextHashSha256,
+      merkleRoot: record.merkleRoot,
+      t3MapKey: record.t3MapKey,
+      t3Timestamp: record.t3Timestamp ? record.t3Timestamp.toISOString() : null,
+      createdAt: record.createdAt.toISOString(),
+      ownerDidPrefix
+    };
+
+    return reply.code(200).send(verifiedResponse);
+  });
+
   app.get("/api/evidence", async (request, reply) => {
     const auth = await requireAuth(request, reply);
     if (!auth) return;

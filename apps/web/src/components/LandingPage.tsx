@@ -160,6 +160,12 @@ export function LandingPage() {
               Escenarios
             </a>
             <Link
+              href="/verify"
+              className="transition hover:text-[#0B1220]"
+            >
+              Verificar Sello
+            </Link>
+            <Link
               href="/vault/impact"
               className="inline-flex items-center gap-1 text-teal-800 transition hover:text-teal-600"
             >

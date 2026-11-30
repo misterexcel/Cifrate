@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Compass,
   FileCheck2,
+  PlayCircle,
   ShieldCheck,
   Users
 } from "lucide-react";
@@ -315,6 +316,26 @@ export default function VaultHomePage() {
                 </h2>
                 <p className="text-xs text-slate-400">
                   Audio y foto cifrados en RAM + sello Merkle TEE
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          </Link>
+
+          <Link
+            href="/vault/drill"
+            className="flex items-center justify-between rounded-2xl border border-emerald-500/30 bg-slate-900 p-4 transition hover:border-emerald-400/60"
+          >
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-emerald-500/15 p-2.5 text-emerald-300">
+                <PlayCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  Simulacro Guiado (2 min)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Recorrido paso a paso para organizaciones y evaluadores
                 </p>
               </div>
             </div>

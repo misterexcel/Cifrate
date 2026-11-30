@@ -8,26 +8,58 @@ import {
   Camera,
   CheckCircle2,
   Download,
+  FileText,
   Lock,
   Mic,
+  NotebookPen,
+  Printer,
+  ShieldCheck,
   Square
 } from "lucide-react";
 import type { EvidenceRecordDto, EvidenceType, ExecutionMode } from "@cifrate/shared";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
+import {
+  downloadForensicCertificateJson,
+  openPrintableForensicPdf
+} from "@/lib/forensic-certificate";
 import { vibrateSilently } from "@/lib/native-bridge";
 import { encryptBufferAesGcm } from "@/lib/web-crypto";
+
+const INCIDENT_CATEGORIES = [
+  "Acoso / Hostigamiento",
+  "Amenaza",
+  "Agresión física",
+  "Violencia digital",
+  "Otro"
+] as const;
+
+function formatElapsed(seconds: number): string {
+  const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const ss = String(seconds % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
 
 export default function EvidenceVaultPage() {
   const router = useRouter();
   const [evidences, setEvidences] = useState<EvidenceRecordDto[]>([]);
   const [mode, setMode] = useState<ExecutionMode>("SIMULATION");
   const [recording, setRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [localKeys, setLocalKeys] = useState<Record<string, string>>({});
+  const [localIvs, setLocalIvs] = useState<Record<string, string>>({});
+
+  // Bitácora de incidentes E2EE
+  const [logOpen, setLogOpen] = useState(false);
+  const [incidentCategory, setIncidentCategory] = useState<string>(
+    INCIDENT_CATEGORIES[0]
+  );
+  const [incidentLocation, setIncidentLocation] = useState("");
+  const [incidentNarrative, setIncidentNarrative] = useState("");
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
@@ -38,7 +70,10 @@ export default function EvidenceVaultPage() {
       setEvidences(res.evidences);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Error cargando bóveda";
-      if (msg.toLowerCase().includes("sesión") || msg.toLowerCase().includes("autentic")) {
+      if (
+        msg.toLowerCase().includes("sesión") ||
+        msg.toLowerCase().includes("autentic")
+      ) {
         router.replace("/");
         return;
       }
@@ -50,7 +85,22 @@ export default function EvidenceVaultPage() {
     void loadEvidences();
   }, [loadEvidences]);
 
-  async function encryptAndSeal(plainBytes: Uint8Array, evidenceType: EvidenceType) {
+  useEffect(() => {
+    if (!recording) {
+      setRecordingSeconds(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setRecordingSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [recording]);
+
+  async function encryptAndSeal(
+    plainBytes: Uint8Array,
+    evidenceType: EvidenceType,
+    customFeedback?: string
+  ) {
     setBusy(true);
     setError(null);
     setFeedback(null);
@@ -67,15 +117,22 @@ export default function EvidenceVaultPage() {
         ...prev,
         [sealed.id]: pkg.ephemeralKeyBase64
       }));
+      setLocalIvs((prev) => ({
+        ...prev,
+        [sealed.id]: pkg.ivBase64
+      }));
       vibrateSilently(40);
       setFeedback(
-        `Evidencia cifrada (AES-256-GCM) y sellada en enclave TEE (${sealed.mode}).`
+        customFeedback ??
+          `Evidencia cifrada (AES-256-GCM) y sellada en enclave TEE (${sealed.mode}).`
       );
       await loadEvidences();
+      return sealed;
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "No se pudo sellar la evidencia"
       );
+      return null;
     } finally {
       setBusy(false);
     }
@@ -117,38 +174,68 @@ export default function EvidenceVaultPage() {
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         chunksRef.current = [];
         const bytes = new Uint8Array(await blob.arrayBuffer());
-        await encryptAndSeal(bytes, "AUDIO");
+        await encryptAndSeal(
+          bytes,
+          "AUDIO",
+          `Audio grabado en RAM, cifrado AES-256-GCM y sellado en enclave TEE (${mode}).`
+        );
       };
       recorder.start();
       recorderRef.current = recorder;
       setRecording(true);
     } catch {
-      setError("No se pudo acceder al micrófono (permiso denegado o no disponible).");
+      setError(
+        "No se pudo acceder al micrófono (permiso denegado o no disponible)."
+      );
     }
   }
 
-  function downloadCertificate(item: EvidenceRecordDto) {
-    const cert = {
-      protocol: "Cifrate Forensic Seal v1 (Terminal 3 Network)",
-      evidenceId: item.id,
-      evidenceType: item.evidenceType,
-      mode: item.mode,
-      cipherAlgorithm: item.cipherAlgorithm,
-      ciphertextHashSha256: item.ciphertextHashSha256,
-      t3MapKey: item.t3MapKey,
-      merkleRoot: item.merkleRoot,
-      t3Timestamp: item.t3Timestamp,
-      localAes256KeyBase64: localKeys[item.id] ?? "GUARDADA_SOLO_EN_SESION_ORIGEN"
+  async function handleSealIncidentLog(e: React.FormEvent) {
+    e.preventDefault();
+    const narrative = incidentNarrative.trim();
+    if (narrative.length < 10) {
+      setError("Describe brevemente lo ocurrido (al menos 10 caracteres).");
+      return;
+    }
+
+    const payload = {
+      schema: "cifrate-incident-log-v1",
+      recordedAt: new Date().toISOString(),
+      category: incidentCategory,
+      location: incidentLocation.trim() || "No especificada",
+      narrative
     };
-    const blob = new Blob([JSON.stringify(cert, null, 2)], {
-      type: "application/json"
+    const plainBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const sealed = await encryptAndSeal(
+      plainBytes,
+      "DOCUMENT",
+      `Bitácora de incidente cifrada E2EE y sellada en enclave TEE (${mode}).`
+    );
+
+    if (sealed) {
+      setIncidentNarrative("");
+      setIncidentLocation("");
+      setLogOpen(false);
+    }
+  }
+
+  function handleDownloadJson(item: EvidenceRecordDto) {
+    downloadForensicCertificateJson(item, {
+      localKeyBase64: localKeys[item.id],
+      localIvBase64: localIvs[item.id]
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `cifrate-certificado-${item.id.slice(0, 8)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  }
+
+  function handleOpenPdf(item: EvidenceRecordDto) {
+    const opened = openPrintableForensicPdf(item, {
+      localKeyBase64: localKeys[item.id],
+      localIvBase64: localIvs[item.id]
+    });
+    if (!opened) {
+      setError(
+        "Tu navegador bloqueó la ventana de impresión. Permite popups o descarga el certificado JSON."
+      );
+    }
   }
 
   return (
@@ -163,7 +250,7 @@ export default function EvidenceVaultPage() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div>
+          <div className="min-w-0 flex-1">
             <h1 className="text-base font-bold text-white">
               Bóveda Forense E2EE
             </h1>
@@ -171,6 +258,13 @@ export default function EvidenceVaultPage() {
               Cifrado AES-256-GCM en RAM (sin galería) + sello Merkle TEE
             </p>
           </div>
+          <Link
+            href="/verify"
+            className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300 hover:bg-teal-900/40"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            /verify
+          </Link>
         </div>
 
         {error && (
@@ -230,7 +324,11 @@ export default function EvidenceVaultPage() {
             >
               {recording ? (
                 <>
-                  <Square className="h-5 w-5 text-rose-400" /> Detener y Sellar
+                  <div className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
+                    <Square className="h-4 w-4 text-rose-400" />
+                  </div>
+                  <span>Detener ({formatElapsed(recordingSeconds)})</span>
                 </>
               ) : (
                 <>
@@ -252,6 +350,84 @@ export default function EvidenceVaultPage() {
               />
             </label>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setLogOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-teal-500/50"
+          >
+            <span className="inline-flex items-center gap-2">
+              <NotebookPen className="h-4 w-4 text-teal-400" />
+              Bitácora de Incidentes Cifrada (E2EE)
+            </span>
+            <span className="text-[11px] text-teal-300">
+              {logOpen ? "Ocultar" : "Registrar relato"}
+            </span>
+          </button>
+
+          {logOpen && (
+            <form
+              onSubmit={(e) => void handleSealIncidentLog(e)}
+              className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950 p-3"
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] text-slate-400">
+                    Categoría
+                  </label>
+                  <select
+                    value={incidentCategory}
+                    onChange={(e) => setIncidentCategory(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-teal-500"
+                  >
+                    {INCIDENT_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-slate-400">
+                    Comuna / Lugar (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={incidentLocation}
+                    onChange={(e) => setIncidentLocation(e.target.value)}
+                    placeholder="Ej. Providencia, Santiago"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-teal-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] text-slate-400">
+                  Relato cronológico (se cifra en tu dispositivo antes de sellar)
+                </label>
+                <textarea
+                  required
+                  minLength={10}
+                  maxLength={2000}
+                  rows={3}
+                  value={incidentNarrative}
+                  onChange={(e) => setIncidentNarrative(e.target.value)}
+                  placeholder="Describe fecha aproximada, hechos o contexto para respaldo probatorio..."
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none focus:border-teal-500"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy || recording}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-teal-500 disabled:opacity-50"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {busy ? "Cifrando y sellando..." : "Cifrar y Sellar Bitácora"}
+              </button>
+            </form>
+          )}
         </section>
 
         <section className="space-y-2.5">
@@ -267,19 +443,34 @@ export default function EvidenceVaultPage() {
             evidences.map((item) => (
               <div
                 key={item.id}
-                className="space-y-2 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 text-xs"
+                className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 text-xs"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold text-white">
                     {item.evidenceType} · {item.mode}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => downloadCertificate(item)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-teal-300 hover:bg-slate-700"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Certificado
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadJson(item)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-teal-300 hover:bg-slate-700"
+                    >
+                      <Download className="h-3 w-3" /> JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPdf(item)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-amber-300 hover:bg-slate-700"
+                    >
+                      <Printer className="h-3 w-3" /> PDF
+                    </button>
+                    <Link
+                      href={`/verify?hash=${encodeURIComponent(item.ciphertextHashSha256)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-950/40 px-2 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-900/50"
+                    >
+                      <ShieldCheck className="h-3 w-3" /> Verificar
+                    </Link>
+                  </div>
                 </div>
                 <p className="truncate font-mono text-[11px] text-slate-300">
                   SHA-256: {item.ciphertextHashSha256}

@@ -30,6 +30,7 @@ import type {
   UpdateCamouflageRequest,
   UpdateContactPhoneRequest,
   UserProfileResponse,
+  VerifyEvidenceResponse,
   WhatsAppDeliveryMode
 } from "@cifrate/shared";
 import { getSessionToken } from "./session";
@@ -230,6 +231,18 @@ export const apiClient = {
         body: JSON.stringify(body)
       },
       true
+    );
+  },
+
+  verifyEvidence(params: {
+    hash?: string;
+    merkle?: string;
+  }): Promise<VerifyEvidenceResponse> {
+    const query = new URLSearchParams();
+    if (params.hash?.trim()) query.set("hash", params.hash.trim());
+    if (params.merkle?.trim()) query.set("merkle", params.merkle.trim());
+    return requestJson<VerifyEvidenceResponse>(
+      `/api/evidence/verify?${query.toString()}`
     );
   },
 

@@ -264,6 +264,20 @@ export interface EvidenceRecordDto {
   createdAt: string;
 }
 
+export interface VerifyEvidenceResponse {
+  verified: boolean;
+  evidenceId?: string;
+  evidenceType?: EvidenceType;
+  mode?: ExecutionMode;
+  cipherAlgorithm?: string;
+  ciphertextHashSha256?: string;
+  merkleRoot?: string | null;
+  t3MapKey?: string;
+  t3Timestamp?: string | null;
+  createdAt?: string;
+  ownerDidPrefix?: string;
+}
+
 export interface T3LiveLedgerSummary {
   availableTokens: string;
   reservedTokens: string;

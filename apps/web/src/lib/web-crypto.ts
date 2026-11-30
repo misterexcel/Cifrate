@@ -22,6 +22,12 @@ export interface EncryptedEvidencePackage {
   byteLength: number;
 }
 
+export async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes);
+  const digestBuffer = await crypto.subtle.digest("SHA-256", copy.buffer);
+  return bytesToHex(new Uint8Array(digestBuffer));
+}
+
 /**
  * Cifra un buffer en RAM usando AES-256-GCM y calcula el SHA-256 del texto cifrado.
  * Sobreescribe el buffer en claro con ceros al finalizar.
