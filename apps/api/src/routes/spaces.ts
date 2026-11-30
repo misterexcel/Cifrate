@@ -5,6 +5,7 @@ import type {
   CreateSpaceInviteResponse,
   JoinSpacePreviewResponse,
   JoinSpaceResponse,
+  MyCredentialsResponse,
   SpaceDetailResponse,
   SpaceInviteDto,
   SpaceMemberDto,
@@ -12,7 +13,9 @@ import type {
   SpacePostDto,
   SpacePostType,
   SpaceSummaryDto,
-  SpaceType
+  SpaceType,
+  VerifiableCredentialDto,
+  VerifyCredentialResponse
 } from "@cifrate/shared";
 import { optionalAuth, requireAuth } from "../lib/auth-guard.js";
 import { sha256Hex } from "../lib/crypto.js";
@@ -716,6 +719,165 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     };
 
     return reply.code(200).send(response);
+  });
+
+  app.get("/api/spaces/my-credentials", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    await ensureDefaultProtectionSpace(auth.userId);
+
+    const [user, memberships] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: auth.userId },
+        select: { aliasPublic: true }
+      }),
+      prisma.spaceMember.findMany({
+        where: {
+          OR: [{ userId: auth.userId }, { memberDidT3n: auth.didT3n }]
+        },
+        orderBy: { createdAt: "desc" },
+        include: {
+          space: {
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              spaceDidT3n: true,
+              ownerId: true
+            }
+          }
+        }
+      })
+    ]);
+
+    const seenIds = new Set<string>();
+    const credentials: VerifiableCredentialDto[] = [];
+
+    for (const m of memberships) {
+      if (seenIds.has(m.id)) continue;
+      seenIds.add(m.id);
+
+      let spaceDidT3n = m.space.spaceDidT3n;
+      if (!spaceDidT3n) {
+        try {
+          spaceDidT3n = await ensureSpaceDid(
+            m.space.id,
+            m.space.name,
+            m.space.type,
+            m.space.ownerId
+          );
+        } catch {
+          spaceDidT3n = null;
+        }
+      }
+
+      credentials.push({
+        id: m.id,
+        vcReceiptId: m.vcReceiptId,
+        vcRoleLabel: m.vcRoleLabel,
+        role: m.role,
+        status: m.status,
+        holderDidT3n: m.memberDidT3n,
+        holderAlias: m.aliasLabel,
+        issuerSpaceId: m.space.id,
+        issuerSpaceName: m.space.name,
+        issuerSpaceType: m.space.type,
+        issuerSpaceDidT3n: spaceDidT3n,
+        issuedAt: m.createdAt.toISOString()
+      });
+    }
+
+    const payload: MyCredentialsResponse = {
+      holderDidT3n: auth.didT3n,
+      holderAlias: user?.aliasPublic ?? "Usuaria Cifrate",
+      credentials
+    };
+
+    return reply.code(200).send(payload);
+  });
+
+  app.get("/api/spaces/verify-credential", async (request, reply) => {
+    const querySchema = z.object({
+      vc: z.string().optional(),
+      spaceDid: z.string().optional()
+    });
+    const parsed = querySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Parámetros inválidos" });
+    }
+
+    const vc = parsed.data.vc?.trim() ?? "";
+    const spaceDid = parsed.data.spaceDid?.trim() ?? "";
+    if (!vc && !spaceDid) {
+      return reply.code(400).send({ error: "Debes proporcionar vc o spaceDid" });
+    }
+
+    if (vc) {
+      const member = await prisma.spaceMember.findFirst({
+        where: { vcReceiptId: vc },
+        include: { space: true }
+      });
+
+      if (!member) {
+        const res: VerifyCredentialResponse = { verified: false };
+        return reply.code(200).send(res);
+      }
+
+      let issuerSpaceDidT3n = member.space.spaceDidT3n;
+      if (!issuerSpaceDidT3n) {
+        try {
+          issuerSpaceDidT3n = await ensureSpaceDid(
+            member.space.id,
+            member.space.name,
+            member.space.type,
+            member.space.ownerId
+          );
+        } catch {
+          issuerSpaceDidT3n = null;
+        }
+      }
+
+      const res: VerifyCredentialResponse = {
+        verified: member.status === "VERIFIED",
+        status: member.status,
+        vcReceiptId: member.vcReceiptId ?? vc,
+        vcRoleLabel: member.vcRoleLabel,
+        role: member.role,
+        holderDidPrefix: truncateDid(member.memberDidT3n),
+        issuerSpaceName: member.space.name,
+        issuerSpaceType: member.space.type,
+        issuerSpaceDidT3n,
+        issuedAt: member.createdAt.toISOString()
+      };
+      return reply.code(200).send(res);
+    }
+
+    const space = await prisma.space.findUnique({
+      where: { spaceDidT3n: spaceDid },
+      include: {
+        _count: {
+          select: { members: { where: { status: "VERIFIED" } } }
+        }
+      }
+    });
+
+    if (!space) {
+      const res: VerifyCredentialResponse = { verified: false };
+      return reply.code(200).send(res);
+    }
+
+    const res: VerifyCredentialResponse = {
+      verified: true,
+      spaceResolved: true,
+      issuerSpaceName: space.name,
+      issuerSpaceType: space.type,
+      issuerSpaceDidT3n: space.spaceDidT3n,
+      vcRoleLabel: SPACE_TEMPLATES[space.type].vcRoleLabel,
+      activeMembersCount: space._count.members,
+      issuedAt: space.createdAt.toISOString()
+    };
+    return reply.code(200).send(res);
   });
 
   app.get("/api/spaces/:spaceId", async (request, reply) => {

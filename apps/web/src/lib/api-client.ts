@@ -24,6 +24,7 @@ import type {
   JoinSpaceResponse,
   LinkGoogleRequest,
   LinkGoogleResponse,
+  MyCredentialsResponse,
   RegisterDidRequest,
   RegisterDidResponse,
   SafeJourneyDto,
@@ -43,6 +44,7 @@ import type {
   UpdateContactPhoneRequest,
   UpdateSpaceMemberRoleRequest,
   UserProfileResponse,
+  VerifyCredentialResponse,
   VerifyEvidenceResponse,
   VoteSpacePostRequest,
   WhatsAppDeliveryMode
@@ -417,6 +419,26 @@ export const apiClient = {
       `/api/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(memberId)}`,
       { method: "DELETE" },
       true
+    );
+  },
+
+  getMyCredentials(): Promise<MyCredentialsResponse> {
+    return requestJson<MyCredentialsResponse>(
+      "/api/spaces/my-credentials",
+      {},
+      true
+    );
+  },
+
+  verifyCredential(params: {
+    vc?: string;
+    spaceDid?: string;
+  }): Promise<VerifyCredentialResponse> {
+    const query = new URLSearchParams();
+    if (params.vc?.trim()) query.set("vc", params.vc.trim());
+    if (params.spaceDid?.trim()) query.set("spaceDid", params.spaceDid.trim());
+    return requestJson<VerifyCredentialResponse>(
+      `/api/spaces/verify-credential?${query.toString()}`
     );
   }
 };

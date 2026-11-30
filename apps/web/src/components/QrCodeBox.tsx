@@ -7,9 +7,14 @@ import { Download } from "lucide-react";
 interface QrCodeBoxProps {
   value: string;
   label?: string;
+  downloadName?: string;
 }
 
-export function QrCodeBox({ value, label }: QrCodeBoxProps) {
+export function QrCodeBox({
+  value,
+  label,
+  downloadName = "cifrate-invitacion-qr.png"
+}: QrCodeBoxProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,7 +55,7 @@ export function QrCodeBox({ value, label }: QrCodeBoxProps) {
       />
       <a
         href={dataUrl}
-        download="cifrate-invitacion-qr.png"
+        download={downloadName}
         className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
       >
         <Download className="h-3 w-3" /> Descargar QR

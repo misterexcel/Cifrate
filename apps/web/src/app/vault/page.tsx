@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  BadgeCheck,
   BarChart3,
   Camera,
   CheckCircle2,
@@ -357,6 +358,26 @@ export default function VaultHomePage() {
                 </h2>
                 <p className="text-xs text-slate-400">
                   Recorrido paso a paso para organizaciones y evaluadores
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          </Link>
+
+          <Link
+            href="/vault/credentials"
+            className="flex items-center justify-between rounded-2xl border border-teal-500/30 bg-slate-900 p-4 transition hover:border-teal-400/60"
+          >
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-teal-500/15 p-2.5 text-teal-300">
+                <BadgeCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  Wallet de Credenciales (VCs)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Tus DIDs y credenciales verificables con QR (T3 Verify)
                 </p>
               </div>
             </div>

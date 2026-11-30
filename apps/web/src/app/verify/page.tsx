@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  BadgeCheck,
   CheckCircle2,
   FileJson,
   FileUp,
@@ -12,7 +13,10 @@ import {
   ShieldAlert,
   ShieldCheck
 } from "lucide-react";
-import type { VerifyEvidenceResponse } from "@cifrate/shared";
+import type {
+  VerifyCredentialResponse,
+  VerifyEvidenceResponse
+} from "@cifrate/shared";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { apiClient } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n";
@@ -36,8 +40,17 @@ function formatChileAndUtc(iso?: string | null): string {
 function VerifyContent() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab") ?? "";
   const initialHash = searchParams.get("hash") ?? "";
   const initialMerkle = searchParams.get("merkle") ?? "";
+  const initialVc = searchParams.get("vc") ?? "";
+  const initialSpaceDid = searchParams.get("spaceDid") ?? "";
+
+  const [activeTab, setActiveTab] = useState<"evidence" | "credential">(
+    initialTab === "credential" || initialVc || initialSpaceDid
+      ? "credential"
+      : "evidence"
+  );
 
   const [hashInput, setHashInput] = useState(initialHash);
   const [merkleInput, setMerkleInput] = useState(initialMerkle);
@@ -45,6 +58,14 @@ function VerifyContent() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<VerifyEvidenceResponse | null>(null);
   const [sourceNote, setSourceNote] = useState<string | null>(null);
+
+  const [vcInput, setVcInput] = useState(initialVc);
+  const [spaceDidInput, setSpaceDidInput] = useState(initialSpaceDid);
+  const [vcLoading, setVcLoading] = useState(false);
+  const [vcError, setVcError] = useState<string | null>(null);
+  const [vcResult, setVcResult] = useState<VerifyCredentialResponse | null>(
+    null
+  );
 
   const runVerification = useCallback(
     async (hash?: string, merkle?: string, note?: string) => {
@@ -83,6 +104,56 @@ function VerifyContent() {
       void runVerification(initialHash, initialMerkle);
     }
   }, [initialHash, initialMerkle, runVerification]);
+
+  const runCredentialVerification = useCallback(
+    async (vc?: string, spaceDid?: string) => {
+      const cleanVc = vc?.trim() ?? "";
+      const cleanSpaceDid = spaceDid?.trim() ?? "";
+      if (!cleanVc && !cleanSpaceDid) {
+        setVcError(
+          t(
+            "Ingresa un VC Receipt ID o un Space DID para verificar.",
+            "Enter a VC Receipt ID or Space DID to verify."
+          )
+        );
+        return;
+      }
+
+      setVcLoading(true);
+      setVcError(null);
+      try {
+        const res = await apiClient.verifyCredential({
+          vc: cleanVc || undefined,
+          spaceDid: cleanSpaceDid || undefined
+        });
+        setVcResult(res);
+      } catch (err) {
+        setVcResult(null);
+        setVcError(
+          err instanceof Error
+            ? err.message
+            : t(
+                "No se pudo consultar el verificador de credenciales",
+                "Could not query the credential verifier"
+              )
+        );
+      } finally {
+        setVcLoading(false);
+      }
+    },
+    [t]
+  );
+
+  useEffect(() => {
+    if (initialVc || initialSpaceDid) {
+      void runCredentialVerification(initialVc, initialSpaceDid);
+    }
+  }, [initialVc, initialSpaceDid, runCredentialVerification]);
+
+  async function handleCredentialSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await runCredentialVerification(vcInput, spaceDidInput);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -165,25 +236,69 @@ function VerifyContent() {
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <section className="space-y-2">
           <h1 className="text-2xl font-extrabold tracking-tight text-[#0B1220] sm:text-3xl">
-            {t(
-              "Verificar Sello Forense en Terminal 3 TEE",
-              "Verify Forensic Seal on Terminal 3 TEE"
-            )}
+            {activeTab === "evidence"
+              ? t(
+                  "Verificar Sello Forense en Terminal 3 TEE",
+                  "Verify Forensic Seal on Terminal 3 TEE"
+                )
+              : t(
+                  "Verificar Credencial VC o Space DID en T3N",
+                  "Verify Verifiable Credential or Space DID on T3N"
+                )}
           </h1>
           <p className="text-sm leading-relaxed text-slate-600">
-            {t(
-              "Cualquier fiscal, abogada, perito o evaluador puede comprobar si una huella ",
-              "Any prosecutor, attorney, auditor, or judge can verify whether a "
-            )}
-            <code className="font-mono text-teal-800">SHA-256</code>{" "}
-            {t("o ", "or ")}
-            <code className="font-mono text-teal-800">Merkle Root</code>{" "}
-            {t(
-              "fue sellada por Cifrate sin revelar el contenido del archivo ni la identidad de la usuaria.",
-              "was sealed by Cifrate without exposing file contents or user identity."
+            {activeTab === "evidence" ? (
+              <>
+                {t(
+                  "Cualquier fiscal, abogada, perito o evaluador puede comprobar si una huella ",
+                  "Any prosecutor, attorney, auditor, or judge can verify whether a "
+                )}
+                <code className="font-mono text-teal-800">SHA-256</code>{" "}
+                {t("o ", "or ")}
+                <code className="font-mono text-teal-800">Merkle Root</code>{" "}
+                {t(
+                  "fue sellada por Cifrate sin revelar el contenido del archivo ni la identidad de la usuaria.",
+                  "was sealed by Cifrate without exposing file contents or user identity."
+                )}
+              </>
+            ) : (
+              t(
+                "Comprueba si una Verifiable Credential (VC) o un Space DID de Cifrate sigue activo o fue revocado, sin revelar nombres ni datos privados (Zero-Knowledge).",
+                "Check whether a Cifrate Verifiable Credential (VC) or Space DID is active or revoked without exposing names or private data (Zero-Knowledge)."
+              )
             )}
           </p>
         </section>
+
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setActiveTab("evidence")}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+              activeTab === "evidence"
+                ? "bg-[#0B1220] text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {t("Sello Forense (TEE)", "Forensic Seal (TEE)")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("credential")}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+              activeTab === "credential"
+                ? "bg-[#0B1220] text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <BadgeCheck className="h-4 w-4" />
+            {t("Credencial VC / Space DID", "VC / Space DID")}
+          </button>
+        </div>
+
+        {activeTab === "evidence" && (
+          <>
 
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
@@ -346,17 +461,259 @@ function VerifyContent() {
         {result && !result.verified && (
           <section className="flex items-start gap-3 rounded-2xl border-2 border-rose-400/70 bg-rose-50 p-5">
             <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-rose-700" />
-            <div>
-              <h2 className="text-base font-bold text-rose-950">
-                Sello no encontrado o alterado
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-rose-800">
-                No existe un registro en Cifrate / T3N con esa combinación de
-                hash SHA-256 o Merkle Root. Verifica que copiaste la huella del
-                paquete cifrado original sin alteraciones.
-              </p>
-            </div>
-          </section>
+              <div>
+                <h2 className="text-base font-bold text-rose-950">
+                  Sello no encontrado o alterado
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-rose-800">
+                  No existe un registro en Cifrate / T3N con esa combinación de
+                  hash SHA-256 o Merkle Root. Verifica que copiaste la huella del
+                  paquete cifrado original sin alteraciones.
+                </p>
+              </div>
+            </section>
+          )}
+          </>
+        )}
+
+        {activeTab === "credential" && (
+          <>
+            <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <form
+                onSubmit={(e) => void handleCredentialSubmit(e)}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    {t(
+                      "VC Receipt ID (credencial emitida al miembro)",
+                      "VC Receipt ID (member issued credential)"
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    value={vcInput}
+                    onChange={(e) => setVcInput(e.target.value)}
+                    placeholder="Ej. vc_..."
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 font-mono text-xs text-slate-900 outline-none focus:border-teal-600 focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    {t(
+                      "Space DID (opcional si ingresas VC Receipt ID)",
+                      "Space DID (optional if VC Receipt ID is provided)"
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    value={spaceDidInput}
+                    onChange={(e) => setSpaceDidInput(e.target.value)}
+                    placeholder="Ej. did:t3n:..."
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 font-mono text-xs text-slate-900 outline-none focus:border-teal-600 focus:bg-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={vcLoading}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B1220] px-4 py-3 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Search className="h-4 w-4" />
+                  {vcLoading
+                    ? t("Consultando registro T3N...", "Querying T3N registry...")
+                    : t("Verificar credencial", "Verify Credential")}
+                </button>
+              </form>
+            </section>
+
+            {vcError && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs font-medium text-rose-800">
+                {vcError}
+              </div>
+            )}
+
+            {vcResult && vcResult.verified && (
+              <section className="space-y-4 rounded-2xl border-2 border-emerald-500/60 bg-emerald-50/70 p-5">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" />
+                  <div>
+                    <h2 className="text-base font-bold text-emerald-950">
+                      {vcResult.spaceResolved
+                        ? t(
+                            "Espacio Soberano Verificado en T3N",
+                            "Sovereign Space Verified on T3N"
+                          )
+                        : t(
+                            "Credencial Verificable Activa",
+                            "Active Verifiable Credential"
+                          )}
+                    </h2>
+                    <p className="text-xs text-emerald-800">
+                      {vcResult.spaceResolved
+                        ? t(
+                            "El Space DID está registrado en Cifrate y actúa como emisor soberano de credenciales.",
+                            "This Space DID is registered in Cifrate as a sovereign credential issuer."
+                          )
+                        : t(
+                            "La credencial es auténtica y permanece vigente en el Espacio emisor (Zero-Knowledge).",
+                            "This credential is authentic and active in the issuing Space (Zero-Knowledge)."
+                          )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="rounded-xl border border-emerald-200 bg-white p-3">
+                    <span className="block text-[10px] font-bold uppercase text-slate-500">
+                      {t("Espacio Emisor", "Issuing Space")}
+                    </span>
+                    <span className="text-xs font-bold text-slate-900">
+                      {vcResult.issuerSpaceName}
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[10px] text-teal-700">
+                      {vcResult.issuerSpaceType}
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200 bg-white p-3">
+                    <span className="block text-[10px] font-bold uppercase text-slate-500">
+                      {vcResult.spaceResolved
+                        ? t("Miembros Verificados", "Verified Members")
+                        : t("Credencial / Rol", "Credential / Role")}
+                    </span>
+                    <span className="font-mono text-xs font-bold text-slate-900">
+                      {vcResult.vcRoleLabel}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] font-semibold text-emerald-800">
+                      {vcResult.spaceResolved
+                        ? `${vcResult.activeMembersCount ?? 0} ${t("activos", "active")}`
+                        : `${vcResult.role} · ${vcResult.status}`}
+                    </span>
+                  </div>
+
+                  {vcResult.issuerSpaceDidT3n && (
+                    <div className="rounded-xl border border-emerald-200 bg-white p-3 sm:col-span-2">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Space DID Emisor
+                      </span>
+                      <span className="break-all font-mono text-xs text-slate-900">
+                        {vcResult.issuerSpaceDidT3n}
+                      </span>
+                    </div>
+                  )}
+
+                  {!vcResult.spaceResolved && vcResult.vcReceiptId && (
+                    <div className="rounded-xl border border-emerald-200 bg-white p-3 sm:col-span-2">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        VC Receipt ID
+                      </span>
+                      <span className="break-all font-mono text-xs text-slate-900">
+                        {vcResult.vcReceiptId}
+                      </span>
+                    </div>
+                  )}
+
+                  {!vcResult.spaceResolved && vcResult.holderDidPrefix && (
+                    <div className="rounded-xl border border-emerald-200 bg-white p-3">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        {t(
+                          "DID Portador (prefijo Zero-Knowledge)",
+                          "Holder DID (Zero-Knowledge prefix)"
+                        )}
+                      </span>
+                      <span className="font-mono text-xs text-slate-800">
+                        {vcResult.holderDidPrefix}
+                      </span>
+                    </div>
+                  )}
+
+                  <div
+                    className={`rounded-xl border border-emerald-200 bg-white p-3 ${
+                      vcResult.spaceResolved ? "sm:col-span-2" : ""
+                    }`}
+                  >
+                    <span className="block text-[10px] font-bold uppercase text-slate-500">
+                      {t("Fecha de Emisión", "Issued At")}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-900">
+                      {formatChileAndUtc(vcResult.issuedAt)}
+                    </span>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {vcResult &&
+              !vcResult.verified &&
+              vcResult.status === "REVOKED" && (
+                <section className="space-y-3 rounded-2xl border-2 border-amber-500/70 bg-amber-50 p-5">
+                  <div className="flex items-start gap-3">
+                    <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-amber-700" />
+                    <div>
+                      <h2 className="text-base font-bold text-amber-950">
+                        {t("Credencial Revocada", "Revoked Credential")}
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-amber-900">
+                        {t(
+                          "Esta credencial existió pero fue revocada por la administración del Espacio y ya no es válida.",
+                          "This credential existed but was revoked by Space administration and is no longer valid."
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 rounded-xl border border-amber-200 bg-white p-3 text-xs sm:grid-cols-2">
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        {t("Credencial", "Credential")}
+                      </span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {vcResult.vcRoleLabel}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        {t("Espacio Emisor", "Issuing Space")}
+                      </span>
+                      <span className="font-semibold text-slate-900">
+                        {vcResult.issuerSpaceName}
+                      </span>
+                    </div>
+                    {vcResult.issuerSpaceDidT3n && (
+                      <div className="sm:col-span-2">
+                        <span className="block text-[10px] font-bold uppercase text-slate-500">
+                          Space DID
+                        </span>
+                        <span className="break-all font-mono text-slate-800">
+                          {vcResult.issuerSpaceDidT3n}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
+            {vcResult && !vcResult.verified && !vcResult.status && (
+              <section className="flex items-start gap-3 rounded-2xl border-2 border-rose-400/70 bg-rose-50 p-5">
+                <ShieldAlert className="mt-0.5 h-6 w-6 shrink-0 text-rose-700" />
+                <div>
+                  <h2 className="text-base font-bold text-rose-950">
+                    {t(
+                      "Credencial o Space DID no encontrado",
+                      "Credential or Space DID not found"
+                    )}
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-rose-800">
+                    {t(
+                      "No existe una Verifiable Credential ni un Space DID registrado con ese identificador en Cifrate / T3N.",
+                      "No Verifiable Credential or Space DID matches that identifier in Cifrate / T3N."
+                    )}
+                  </p>
+                </div>
+              </section>
+            )}
+          </>
         )}
       </main>
     </div>

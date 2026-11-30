@@ -457,3 +457,39 @@ export interface VoteSpacePostRequest {
 export interface UpdateSpaceMemberRoleRequest {
   role: "ADMIN" | "MEMBER";
 }
+
+export interface VerifiableCredentialDto {
+  id: string;
+  vcReceiptId: string | null;
+  vcRoleLabel: string;
+  role: SpaceMemberRole;
+  status: ContactStatus;
+  holderDidT3n: string;
+  holderAlias: string;
+  issuerSpaceId: string;
+  issuerSpaceName: string;
+  issuerSpaceType: SpaceType;
+  issuerSpaceDidT3n: string | null;
+  issuedAt: string;
+}
+
+export interface MyCredentialsResponse {
+  holderDidT3n: string;
+  holderAlias: string;
+  credentials: VerifiableCredentialDto[];
+}
+
+export interface VerifyCredentialResponse {
+  verified: boolean;
+  status?: ContactStatus;
+  vcReceiptId?: string;
+  vcRoleLabel?: string;
+  role?: SpaceMemberRole;
+  holderDidPrefix?: string;
+  issuerSpaceName?: string;
+  issuerSpaceType?: SpaceType;
+  issuerSpaceDidT3n?: string | null;
+  issuedAt?: string;
+  spaceResolved?: boolean;
+  activeMembersCount?: number;
+}
