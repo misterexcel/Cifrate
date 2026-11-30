@@ -7,16 +7,21 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
+  Building2,
   Calculator,
   Check,
   CloudSun,
   Compass,
   Download,
+  HeartHandshake,
+  Home,
+  Layers,
   Lock,
   Phone,
   PlayCircle,
   ShieldCheck,
   Smartphone,
+  Trophy,
   Users,
   X
 } from "lucide-react";
@@ -34,53 +39,6 @@ import { PinPadModal } from "./PinPadModal";
 
 type PhoneTab = "vault" | "journey" | "camouflage";
 
-const COMPARISON_ROWS = [
-  {
-    aspect: "Si un agresor revisa el teléfono",
-    traditional: "Ícono obvio de pánico o botón rojo expuesto en pantalla.",
-    cifrate: "Camuflaje opcional en Ajustes (Clima Santiago en vivo o Calculadora) + iPhone PWA sin historial en App Store."
-  },
-  {
-    aspect: "Si te obligan a desbloquear o cancelar",
-    traditional: "Cancelar detiene la alerta; no hay protección bajo coacción.",
-    cifrate: "PIN de Coacción (DURESS): simula cierre o pantalla normal mientras escala silenciosamente en el enclave TEE."
-  },
-  {
-    aspect: "Fotos y audios de respaldo",
-    traditional: "Se guardan en la galería del teléfono o en servidores en claro.",
-    cifrate: "Cifrado AES-256-GCM en memoria RAM (sin tocar galería) + hash SHA-256 sellado en Terminal 3."
-  },
-  {
-    aspect: "Validez ante denuncia o peritaje",
-    traditional: "Capturas sueltas fáciles de impugnar sin cadena de custodia.",
-    cifrate: "Recibo Merkle verificable y timestamp emitido por contrato Rust/WASM dentro de enclave T3N."
-  }
-];
-
-const SCENARIOS = [
-  {
-    num: "01",
-    tag: "Trayectos nocturnos",
-    title: "Vuelta a casa vigilada",
-    description:
-      "Activas «Acompáñame» por 15, 30 o 60 minutos antes de subir a un transporte o caminar sola. Si el reloj vence sin tu check-in, el watchdog del servidor escala automáticamente."
-  },
-  {
-    num: "02",
-    tag: "Coacción física",
-    title: "Desbloqueo silencioso sin delatarte",
-    description:
-      "Si alguien te exige abrir la app o terminar el trayecto, ingresas tu PIN de Coacción. Visualmente todo luce resuelto, pero el agente TEE notifica en segundo plano."
-  },
-  {
-    num: "03",
-    tag: "Cadena probatoria",
-    title: "Prueba digital sellada al instante",
-    description:
-      "Graba audio o captura una imagen directo en RAM. Se cifra antes de salir del dispositivo y su huella SHA-256 queda anclada con recibo Merkle descargable."
-  }
-];
-
 export function LandingPage() {
   const router = useRouter();
   const { t, region, setRegion } = useI18n();
@@ -88,8 +46,152 @@ export function LandingPage() {
   const [metrics, setMetrics] = useState<T3MetricsResponse | null>(null);
   const [phoneTab, setPhoneTab] = useState<PhoneTab>("vault");
   const [simMode, setSimMode] = useState<"SIMULATION" | "REAL">("SIMULATION");
-  const [disguisePreview, setDisguisePreview] = useState<"clima" | "calc">("clima");
+  const [disguisePreview, setDisguisePreview] = useState<"clima" | "calc">(
+    "clima"
+  );
   const helplines = region === "CL" ? CHILE_HELPLINES : GLOBAL_HELPLINES;
+
+  const comparisonRows = [
+    {
+      aspect: t(
+        "Si alguien revisa tu teléfono",
+        "If someone inspects your phone"
+      ),
+      traditional: t(
+        "Ícono obvio de pánico o botón rojo expuesto en pantalla.",
+        "Obvious panic icon or red emergency button exposed on screen."
+      ),
+      cifrate: t(
+        "Camuflaje opcional en Ajustes (Clima en vivo o Calculadora) + iPhone PWA sin historial en App Store.",
+        "Optional disguise in Settings (Live Weather or Calculator) + iPhone PWA with zero App Store history."
+      )
+    },
+    {
+      aspect: t(
+        "Si te obligan a desbloquear o cancelar",
+        "If forced to unlock or cancel"
+      ),
+      traditional: t(
+        "Cancelar detiene la alerta; no hay protección bajo coacción.",
+        "Canceling stops the alert; zero protection under physical coercion."
+      ),
+      cifrate: t(
+        "PIN de Coacción (DURESS): simula cierre o pantalla normal mientras escala silenciosamente en el enclave TEE.",
+        "Duress PIN: displays an innocent decoy screen while silently escalating inside the TEE enclave."
+      )
+    },
+    {
+      aspect: t(
+        "Fotos, audios y bitácoras de respaldo",
+        "Photos, audio & incident logs"
+      ),
+      traditional: t(
+        "Se guardan en la galería del teléfono o en servidores en claro.",
+        "Saved to the phone gallery or stored unencrypted on servers."
+      ),
+      cifrate: t(
+        "Cifrado AES-256-GCM en RAM (sin galería), persistencia E2EE y descifrado pericial local.",
+        "In-RAM AES-256-GCM encryption (no gallery trace), E2EE persistence, and local decryption."
+      )
+    },
+    {
+      aspect: t(
+        "Validez ante denuncia o auditoría",
+        "Forensic & audit verifiability"
+      ),
+      traditional: t(
+        "Capturas sueltas fáciles de impugnar sin cadena de custodia.",
+        "Loose screenshots easy to challenge without chain of custody."
+      ),
+      cifrate: t(
+        "Certificado PDF/JSON con Merkle Root en enclave T3N y verificador público Zero-Knowledge en /verify.",
+        "Printable PDF/JSON certificate with T3N Merkle Root and public Zero-Knowledge verifier at /verify."
+      )
+    }
+  ];
+
+  const ecosystemSpaces = [
+    {
+      icon: ShieldCheck,
+      badge: t("Flagship · Hasta 5 guardianas", "Flagship · Up to 5 guardians"),
+      title: t("Protección Personal", "Personal Protection"),
+      description: t(
+        "Camuflaje opcional, PIN de Coacción, trayectos Acompáñame, bóveda forense E2EE y alertas silenciosas por WhatsApp.",
+        "Optional disguise, Duress PIN, monitored journeys, E2EE forensic vault, and silent WhatsApp alerts."
+      ),
+      accent: "text-rose-700 bg-rose-50 border-rose-200"
+    },
+    {
+      icon: HeartHandshake,
+      badge: t("Hasta 15 miembros", "Up to 15 members"),
+      title: t("Familia y Amigos", "Family & Friends"),
+      description: t(
+        "Check-ins en 1 toque («Llegué bien»), avisos privados y credenciales verificables para tu red cercana.",
+        "One-tap check-ins («Arrived safely»), private announcements, and verifiable credentials for loved ones."
+      ),
+      accent: "text-amber-700 bg-amber-50 border-amber-200"
+    },
+    {
+      icon: Home,
+      badge: t("QR grupal · Hasta 100", "Group QR · Up to 100"),
+      title: t("Vecinos y Comunidades", "Neighbors & Communities"),
+      description: t(
+        "Onboarding por QR reutilizable y alertas barriales selladas en TEE con trazabilidad did:t3n anti-spam.",
+        "Reusable group QR onboarding and TEE-sealed neighborhood alerts with anti-spam did:t3n traceability."
+      ),
+      accent: "text-sky-700 bg-sky-50 border-sky-200"
+    },
+    {
+      icon: Trophy,
+      badge: t("QR grupal · Hasta 250", "Group QR · Up to 250"),
+      title: t("Clubes Deportivos y DAOs", "Sports Clubs & DAOs"),
+      description: t(
+        "Carnet de socio en T3 Verify, comunicados oficiales, actas selladas en TEE y votaciones internas verificables.",
+        "T3 Verify membership badges, official notices, TEE-sealed meeting minutes, and verifiable polls."
+      ),
+      accent: "text-emerald-800 bg-emerald-50 border-emerald-200"
+    },
+    {
+      icon: Building2,
+      badge: t("Próximamente · Fase 4", "Coming Next · Phase 4"),
+      title: t("Empresas & Cumplimiento", "Enterprise & Compliance"),
+      description: t(
+        "DID organizacional, seguridad en terreno, actas y canal de denuncias confidencial anónimo verificable (ref. Ley Karin).",
+        "Organizational DID, field-safety check-ins, governance, and verifiable anonymous whistleblowing channel."
+      ),
+      accent: "text-indigo-700 bg-indigo-50 border-indigo-200"
+    }
+  ];
+
+  const scenarios = [
+    {
+      num: "01",
+      tag: t("Trayectos nocturnos", "Night commutes"),
+      title: t("Vuelta a casa vigilada", "Monitored trip home"),
+      description: t(
+        "Activas «Acompáñame» por 15, 30 o 60 minutos antes de subir a un transporte o caminar. Si el reloj vence sin tu check-in, el watchdog del servidor escala automáticamente.",
+        "Start «Accompany Me» for 15, 30, or 60 minutes before commuting. If the timer expires without check-in, the server watchdog escalates automatically."
+      )
+    },
+    {
+      num: "02",
+      tag: t("Coacción física", "Physical coercion"),
+      title: t("Desbloqueo silencioso sin delatarte", "Silent decoy unlock"),
+      description: t(
+        "Si alguien te exige abrir la app o terminar el trayecto, ingresas tu PIN de Coacción. Visualmente todo luce resuelto, pero el agente TEE notifica en segundo plano.",
+        "If forced to unlock or end a trip, enter your Duress PIN. The UI appears completely normal while the TEE agent silently alerts your circle."
+      )
+    },
+    {
+      num: "03",
+      tag: t("Comunidades y prueba", "Communities & custody"),
+      title: t("Espacios con QR y evidencia sellada", "QR spaces & sealed custody"),
+      description: t(
+        "Desde clubes o juntas de vecinos con QR grupal hasta bitácoras y audios cifrados en RAM con certificado PDF/JSON verificable públicamente en /verify.",
+        "From clubs and neighborhoods onboarding via group QR to in-RAM encrypted audio/logs with printable PDF/JSON certificates verifiable at /verify."
+      )
+    }
+  ];
 
   useEffect(() => {
     void apiClient
@@ -110,7 +212,7 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#F7F7F4] text-[#0B1220] selection:bg-teal-700 selection:text-white">
-      {/* Franja utilitaria superior — Líneas Chile 1 toque */}
+      {/* Franja utilitaria superior — Líneas 1 toque (CL / Global) */}
       <div className="bg-[#0B1220] text-slate-200">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-[11px] sm:px-6">
           <div className="flex items-center gap-2 font-medium text-slate-300">
@@ -171,25 +273,22 @@ export function LandingPage() {
                 Cifrate
               </span>
               <span className="block text-[10px] font-semibold tracking-wider text-teal-800 uppercase">
-                Seguridad Soberana
+                {t("Ecosistema Soberano", "Sovereign Ecosystem")}
               </span>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-6 text-xs font-semibold text-slate-600 md:flex">
+          <nav className="hidden items-center gap-5 text-xs font-semibold text-slate-600 lg:flex">
+            <a href="#ecosistema" className="transition hover:text-[#0B1220]">
+              {t("Ecosistema", "Ecosystem")}
+            </a>
             <a href="#por-que" className="transition hover:text-[#0B1220]">
               {t("Por qué Cifrate", "Why Cifrate")}
             </a>
             <a href="#enclave" className="transition hover:text-[#0B1220]">
-              {t("Enclave Terminal 3", "Terminal 3 TEE")}
+              {t("Enclave T3", "Terminal 3 TEE")}
             </a>
-            <a href="#escenarios" className="transition hover:text-[#0B1220]">
-              {t("Escenarios", "Use Cases")}
-            </a>
-            <Link
-              href="/verify"
-              className="transition hover:text-[#0B1220]"
-            >
+            <Link href="/verify" className="transition hover:text-[#0B1220]">
               {t("Verificar Sello", "Verify Seal")}
             </Link>
             <Link
@@ -230,10 +329,7 @@ export function LandingPage() {
               </div>
 
               <h1 className="font-serif text-4xl font-semibold leading-[1.08] tracking-tight text-[#0B1220] sm:text-5xl lg:text-[3.5rem]">
-                {t(
-                  "Seguridad que no deja rastro. ",
-                  "Safety without a trace. "
-                )}
+                {t("Seguridad que no deja rastro. ", "Safety without a trace. ")}
                 <span className="italic text-teal-800">
                   {t(
                     "Evidencia y círculos que nadie puede borrar.",
@@ -292,7 +388,10 @@ export function LandingPage() {
                   href="/verify"
                   className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-[#0B1220]"
                 >
-                  {t("Verificar sello forense (/verify)", "Verify forensic seal (/verify)")}
+                  {t(
+                    "Verificar sello forense (/verify)",
+                    "Verify forensic seal (/verify)"
+                  )}
                 </Link>
               </div>
 
@@ -303,7 +402,10 @@ export function LandingPage() {
                     {metrics ? metrics.uniqueDidsTotal : "did:t3n"}
                   </div>
                   <div className="text-[11px] font-medium text-slate-500">
-                    Identidades soberanas verificadas
+                    {t(
+                      "Identidades soberanas verificadas",
+                      "Verified sovereign identities"
+                    )}
                   </div>
                 </div>
                 <div>
@@ -311,15 +413,21 @@ export function LandingPage() {
                     AES-256
                   </div>
                   <div className="text-[11px] font-medium text-slate-500">
-                    Cifrado en RAM sin galería
+                    {t(
+                      "Cifrado en RAM sin galería",
+                      "In-RAM encryption, no gallery"
+                    )}
                   </div>
                 </div>
                 <div>
                   <div className="font-mono text-xl font-bold text-teal-800 sm:text-2xl">
-                    0 rastros
+                    {t("0 rastros", "0 trace")}
                   </div>
                   <div className="text-[11px] font-medium text-slate-500">
-                    Sin historial App Store en iOS
+                    {t(
+                      "Sin historial App Store en iOS",
+                      "Zero App Store history on iOS"
+                    )}
                   </div>
                 </div>
               </div>
@@ -346,7 +454,7 @@ export function LandingPage() {
                           : "text-slate-400 hover:text-white"
                       }`}
                     >
-                      Bóveda
+                      {t("Bóveda", "Vault")}
                     </button>
                     <button
                       type="button"
@@ -357,7 +465,7 @@ export function LandingPage() {
                           : "text-slate-400 hover:text-white"
                       }`}
                     >
-                      Acompáñame
+                      {t("Acompáñame", "Journey")}
                     </button>
                     <button
                       type="button"
@@ -368,7 +476,7 @@ export function LandingPage() {
                           : "text-slate-400 hover:text-white"
                       }`}
                     >
-                      Camuflaje
+                      {t("Camuflaje", "Disguise")}
                     </button>
                   </div>
 
@@ -383,18 +491,18 @@ export function LandingPage() {
                             className="h-6 w-6 rounded-md bg-white object-cover"
                           />
                           <span className="text-xs font-bold text-white">
-                            Espacio Protegido
+                            {t("Espacio Protegido", "Protected Space")}
                           </span>
                         </div>
                         <span className="rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                          Salir (Esc)
+                          {t("Salir (Esc)", "Exit (Esc)")}
                         </span>
                       </div>
 
                       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
                         <div className="flex items-center justify-between text-[10px]">
                           <span className="font-semibold text-slate-400">
-                            MODO AGENTE TEE
+                            {t("MODO AGENTE TEE", "TEE AGENT MODE")}
                           </span>
                           <div className="inline-flex rounded-lg bg-slate-950 p-0.5">
                             <button
@@ -433,8 +541,8 @@ export function LandingPage() {
                         >
                           <ShieldCheck className="h-4 w-4" />
                           {simMode === "SIMULATION"
-                            ? "Probar Simulacro TEE"
-                            : "Activar Alerta Real"}
+                            ? t("Probar Simulacro TEE", "Run TEE Drill")
+                            : t("Activar Alerta Real", "Trigger Real Alert")}
                         </button>
                       </div>
 
@@ -442,7 +550,7 @@ export function LandingPage() {
                         <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
                           <Users className="h-3.5 w-3.5 text-teal-400" />
                           <div className="mt-1 font-semibold text-white">
-                            Círculo (4/5)
+                            {t("Espacios QR", "QR Spaces")}
                           </div>
                           <div className="text-[10px] text-slate-400">
                             did:t3n + VC
@@ -451,10 +559,10 @@ export function LandingPage() {
                         <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
                           <Lock className="h-3.5 w-3.5 text-indigo-400" />
                           <div className="mt-1 font-semibold text-white">
-                            Bóveda E2EE
+                            {t("Bóveda E2EE", "E2EE Vault")}
                           </div>
                           <div className="text-[10px] text-slate-400">
-                            Sello Merkle
+                            {t("Sello Merkle", "Merkle Seal")}
                           </div>
                         </div>
                       </div>
@@ -465,7 +573,8 @@ export function LandingPage() {
                     <div className="space-y-3.5 p-4">
                       <div className="flex items-center justify-between text-xs">
                         <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
-                          <Compass className="h-4 w-4" /> Trayecto Activo
+                          <Compass className="h-4 w-4" />{" "}
+                          {t("Trayecto Activo", "Active Journey")}
                         </span>
                         <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                           Watchdog 15s
@@ -477,21 +586,24 @@ export function LandingPage() {
                           14:32
                         </div>
                         <div className="mt-1 text-[11px] text-slate-400">
-                          Escala automáticamente si expira
+                          {t(
+                            "Escala automáticamente si expira",
+                            "Auto-escalates upon timeout"
+                          )}
                         </div>
                       </div>
 
                       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900 p-3 text-[11px]">
                         <div className="flex items-center justify-between text-slate-300">
-                          <span>PIN Normal</span>
+                          <span>{t("PIN Normal", "Normal PIN")}</span>
                           <span className="text-emerald-400">
-                            Cierra seguro
+                            {t("Cierra seguro", "Closes safely")}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-slate-300">
-                          <span>PIN de Coacción</span>
+                          <span>{t("PIN de Coacción", "Duress PIN")}</span>
                           <span className="text-amber-300">
-                            Simula OK · Alerta TEE
+                            {t("Simula OK · Alerta TEE", "Decoy OK · TEE Alert")}
                           </span>
                         </div>
                       </div>
@@ -502,7 +614,7 @@ export function LandingPage() {
                     <div className="space-y-3 p-4">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-semibold text-slate-400">
-                          FACHADA OPCIONAL
+                          {t("FACHADA OPCIONAL", "OPTIONAL DISGUISE")}
                         </span>
                         <div className="inline-flex gap-1">
                           <button
@@ -514,7 +626,7 @@ export function LandingPage() {
                                 : "bg-slate-900 text-slate-400"
                             }`}
                           >
-                            Clima
+                            {t("Clima", "Weather")}
                           </button>
                           <button
                             type="button"
@@ -541,43 +653,61 @@ export function LandingPage() {
                                 22°C
                               </div>
                               <div className="text-[11px] text-slate-300">
-                                Despejado · UV Alto
+                                {t("Despejado · UV Alto", "Clear · High UV")}
                               </div>
                             </div>
                             <CloudSun className="h-10 w-10 text-amber-300" />
                           </div>
                           <p className="mt-3 border-t border-white/10 pt-2 text-[10px] text-slate-400">
-                            Toca 3 veces para abrir acceso PIN
+                            {t(
+                              "Toca 3 veces para abrir acceso PIN",
+                              "Triple-tap to open PIN keypad"
+                            )}
                           </p>
                         </div>
                       ) : (
                         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
                           <div className="mb-2 flex items-center justify-between text-[10px] text-slate-400">
                             <span className="inline-flex items-center gap-1">
-                              <Calculator className="h-3 w-3" /> Estándar
+                              <Calculator className="h-3 w-3" />{" "}
+                              {t("Estándar", "Standard")}
                             </span>
                             <span className="font-mono text-base text-white">
                               ••••
                             </span>
                           </div>
                           <div className="grid grid-cols-4 gap-1.5 text-center font-mono text-xs">
-                            {["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "="].map(
-                              (k) => (
-                                <span
-                                  key={k}
-                                  className={`rounded-lg py-1.5 ${
-                                    k === "="
-                                      ? "bg-teal-600 font-bold text-white"
-                                      : "bg-slate-800 text-slate-200"
-                                  }`}
-                                >
-                                  {k}
-                                </span>
-                              )
-                            )}
+                            {[
+                              "7",
+                              "8",
+                              "9",
+                              "÷",
+                              "4",
+                              "5",
+                              "6",
+                              "×",
+                              "1",
+                              "2",
+                              "3",
+                              "="
+                            ].map((k) => (
+                              <span
+                                key={k}
+                                className={`rounded-lg py-1.5 ${
+                                  k === "="
+                                    ? "bg-teal-600 font-bold text-white"
+                                    : "bg-slate-800 text-slate-200"
+                                }`}
+                              >
+                                {k}
+                              </span>
+                            ))}
                           </div>
                           <p className="mt-2 text-[10px] text-slate-400">
-                            PIN + «=» desbloquea Cifrate
+                            {t(
+                              "PIN + «=» desbloquea Cifrate",
+                              "PIN + «=» unlocks Cifrate"
+                            )}
                           </p>
                         </div>
                       )}
@@ -585,13 +715,13 @@ export function LandingPage() {
                   )}
 
                   <div className="border-t border-slate-800/80 bg-slate-900/60 px-4 py-2.5 text-center text-[10px] text-slate-400">
-                    Vista previa interactiva ·{" "}
+                    {t("Vista previa interactiva", "Interactive preview")} ·{" "}
                     <button
                       type="button"
                       onClick={handleEnterApp}
                       className="font-semibold text-teal-400 underline-offset-2 hover:underline"
                     >
-                      Probar app real
+                      {t("Probar app real", "Try live app")}
                     </button>
                   </div>
                 </div>
@@ -605,6 +735,68 @@ export function LandingPage() {
           <IosInstallBanner variant="light" />
         </div>
 
+        {/* SECCIÓN ECOSISTEMA MULTI-ESPACIO */}
+        <section
+          id="ecosistema"
+          className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-20"
+        >
+          <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="max-w-2xl space-y-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest text-teal-800 uppercase">
+                <Layers className="h-3.5 w-3.5" />
+                {t("Un solo did:t3n · Múltiples Espacios", "One did:t3n · Multiple Spaces")}
+              </span>
+              <h2 className="font-serif text-3xl font-semibold tracking-tight text-[#0B1220] sm:text-4xl">
+                {t(
+                  "Un ecosistema global para cada círculo de confianza.",
+                  "A global ecosystem for every circle of trust."
+                )}
+              </h2>
+              <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+                {t(
+                  "El mismo motor soberano que protege a una persona bajo coacción permite organizar familias, comunidades vecinales, clubes deportivos, DAOs y empresas con credenciales verificables y sellos en Terminal 3.",
+                  "The same sovereign engine protecting individuals under coercion also powers families, neighborhoods, sports clubs, DAOs, and enterprises with verifiable credentials and Terminal 3 seals."
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleEnterApp}
+              className="inline-flex items-center gap-2 self-start rounded-full bg-[#0B1220] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800"
+            >
+              {t("Crear un Espacio ahora", "Create a Space now")}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {ecosystemSpaces.map((sp) => {
+              const Icon = sp.icon;
+              return (
+                <article
+                  key={sp.title}
+                  className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-teal-700/40"
+                >
+                  <div className="space-y-3">
+                    <div
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${sp.accent}`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{sp.badge}</span>
+                    </div>
+                    <h3 className="font-serif text-lg font-semibold text-[#0B1220]">
+                      {sp.title}
+                    </h3>
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      {sp.description}
+                    </p>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
         {/* SECCIÓN 2: COMPARATIVA REAL — POR QUÉ CIFRATE */}
         <section
           id="por-que"
@@ -613,31 +805,40 @@ export function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-10 max-w-2xl space-y-3">
               <span className="text-xs font-bold tracking-widest text-teal-800 uppercase">
-                Diseño contra amenazas reales
+                {t(
+                  "Diseño contra amenazas reales",
+                  "Engineered for real-world threats"
+                )}
               </span>
               <h2 className="font-serif text-3xl font-semibold tracking-tight text-[#0B1220] sm:text-4xl">
-                Por qué las apps de pánico tradicionales fallan cuando más se necesitan.
+                {t(
+                  "Por qué las apps de pánico tradicionales fallan cuando más se necesitan.",
+                  "Why traditional panic apps fail when you need them most."
+                )}
               </h2>
               <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-                Cuando el riesgo está cerca, una aplicación visible o un archivo
-                guardado en la galería puede agravar el peligro. Cifrate cambia
-                el modelo completo.
+                {t(
+                  "Cuando el riesgo está cerca, una aplicación visible o un archivo guardado en la galería puede agravar el peligro. Cifrate cambia el modelo completo.",
+                  "When danger is close, a visible safety icon or media saved to your camera roll can escalate risk. Cifrate redesigns the entire threat model."
+                )}
               </p>
             </div>
 
             <div className="overflow-hidden rounded-3xl border border-slate-200 bg-[#F7F7F4]">
               <div className="grid grid-cols-1 border-b border-slate-200 bg-slate-100/80 px-6 py-3.5 text-xs font-bold tracking-wider text-slate-500 uppercase md:grid-cols-12">
-                <div className="md:col-span-4">Escenario</div>
+                <div className="md:col-span-4">
+                  {t("Escenario", "Scenario")}
+                </div>
                 <div className="hidden md:col-span-4 md:block">
-                  Apps convencionales
+                  {t("Apps convencionales", "Conventional apps")}
                 </div>
                 <div className="hidden text-teal-800 md:col-span-4 md:block">
-                  Con Cifrate
+                  {t("Con Cifrate", "With Cifrate")}
                 </div>
               </div>
 
               <div className="divide-y divide-slate-200">
-                {COMPARISON_ROWS.map((row) => (
+                {comparisonRows.map((row) => (
                   <div
                     key={row.aspect}
                     className="grid grid-cols-1 gap-4 px-6 py-5 md:grid-cols-12 md:items-center"
@@ -661,21 +862,36 @@ export function LandingPage() {
         </section>
 
         {/* SECCIÓN 3: BLOQUE DE CONTRASTE OSCURO — TERMINAL 3 TEE EN VIVO */}
-        <section id="enclave" className="bg-[#0B1220] py-16 text-slate-100 sm:py-20">
+        <section
+          id="enclave"
+          className="bg-[#0B1220] py-16 text-slate-100 sm:py-20"
+        >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
               <div className="space-y-5 lg:col-span-6">
                 <span className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-teal-300 uppercase">
-                  <Lock className="h-3.5 w-3.5" /> Cómputo Confidencial Terminal 3
+                  <Lock className="h-3.5 w-3.5" />{" "}
+                  {t(
+                    "Cómputo Confidencial Terminal 3",
+                    "Terminal 3 Confidential Compute"
+                  )}
                 </span>
                 <h2 className="font-serif text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                  Cada identidad y cada sello se verifican dentro de hardware aislado.
+                  {t(
+                    "Cada identidad y cada sello se verifican dentro de hardware aislado.",
+                    "Every identity and seal is verified inside isolated hardware enclaves."
+                  )}
                 </h2>
                 <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
-                  Nuestro contrato Rust/WASM (<code>cifrate-safety</code>)
-                  corre dentro de enclaves TEE en <strong>T3N Testnet</strong>.
-                  La base de datos nunca almacena PINs en texto plano, llaves
-                  privadas ni archivos multimedia sin cifrar.
+                  {t(
+                    "Nuestro contrato Rust/WASM (cifrate-safety) corre dentro de enclaves TEE en ",
+                    "Our Rust/WASM contract (cifrate-safety) runs inside hardware TEE enclaves on "
+                  )}
+                  <strong>T3N Testnet</strong>.{" "}
+                  {t(
+                    "La base de datos nunca almacena PINs en texto plano, llaves privadas ni archivos multimedia sin cifrar.",
+                    "Our database never stores plaintext PINs, private keys, or unencrypted media files."
+                  )}
                 </p>
 
                 <div className="space-y-2.5 pt-2 text-xs text-slate-300">
@@ -684,9 +900,13 @@ export function LandingPage() {
                       01
                     </span>
                     <span>
-                      <strong>did:t3n reales:</strong> cada usuaria y cada una
-                      de sus guardianas obtienen un DID único en T3N (efecto
-                      multiplicador 4x–6x).
+                      <strong>
+                        {t("did:t3n reales:", "Real did:t3n identities:")}
+                      </strong>{" "}
+                      {t(
+                        "cada usuaria, guardiana y miembro de Espacio (Familia, Vecinos, Club/DAO) obtiene su DID único y VC en T3N (multiplicador 4x–250x).",
+                        "every user, guardian, and Space member (Family, Neighbors, Club/DAO) mints a unique DID and VC on T3N (4x–250x multiplier)."
+                      )}
                     </span>
                   </div>
                   <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-3">
@@ -694,9 +914,13 @@ export function LandingPage() {
                       02
                     </span>
                     <span>
-                      <strong>Delegación acotada:</strong> el agente solo puede
-                      invocar <code>trigger-emergency</code> y{" "}
-                      <code>seal-evidence</code>, nunca alterar políticas.
+                      <strong>
+                        {t("Delegación acotada:", "Scoped delegation:")}
+                      </strong>{" "}
+                      {t(
+                        "el agente solo puede invocar trigger-emergency y seal-evidence mediante fanOutGrant, nunca alterar políticas.",
+                        "the agent can only invoke trigger-emergency and seal-evidence via fanOutGrant, never alter policies."
+                      )}
                     </span>
                   </div>
                 </div>
@@ -705,7 +929,10 @@ export function LandingPage() {
                   href="/vault/impact"
                   className="inline-flex items-center gap-2 pt-2 text-xs font-bold text-emerald-300 transition hover:text-emerald-200"
                 >
-                  Abrir panel de auditoría y tracción T3 en vivo
+                  {t(
+                    "Abrir panel de auditoría y tracción T3 en vivo",
+                    "Open live T3 audit & traction dashboard"
+                  )}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -716,7 +943,10 @@ export function LandingPage() {
                   <div className="flex items-center justify-between border-b border-slate-800 pb-4">
                     <div>
                       <div className="text-xs font-bold text-white">
-                        Telemetría Verificable en Vivo
+                        {t(
+                          "Telemetría Verificable en Vivo",
+                          "Live Verifiable Telemetry"
+                        )}
                       </div>
                       <div className="font-mono text-[11px] text-slate-400">
                         {metrics?.t3Runtime.tenantDid
@@ -732,7 +962,7 @@ export function LandingPage() {
                   <div className="mt-5 grid grid-cols-2 gap-3.5">
                     <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
                       <div className="text-[11px] text-slate-400">
-                        DIDs Únicos (T3N)
+                        {t("DIDs Únicos (T3N)", "Unique DIDs (T3N)")}
                       </div>
                       <div className="mt-1 font-mono text-3xl font-bold text-white">
                         {metrics ? metrics.uniqueDidsTotal : "—"}
@@ -740,7 +970,17 @@ export function LandingPage() {
                     </div>
                     <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
                       <div className="text-[11px] text-slate-400">
-                        Invocaciones Agente
+                        {t("Espacios Soberanos", "Sovereign Spaces")}
+                      </div>
+                      <div className="mt-1 font-mono text-3xl font-bold text-white">
+                        {metrics?.spacesCount !== undefined
+                          ? metrics.spacesCount
+                          : "—"}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                      <div className="text-[11px] text-slate-400">
+                        {t("Invocaciones Agente", "Agent Invocations")}
                       </div>
                       <div className="mt-1 font-mono text-3xl font-bold text-white">
                         {metrics ? metrics.invocationsCount : "—"}
@@ -748,15 +988,7 @@ export function LandingPage() {
                     </div>
                     <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
                       <div className="text-[11px] text-slate-400">
-                        Evidencias Selladas
-                      </div>
-                      <div className="mt-1 font-mono text-3xl font-bold text-white">
-                        {metrics ? metrics.sealedEvidencesCount : "—"}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4">
-                      <div className="text-[11px] text-slate-400">
-                        Balance Ledger T3N
+                        {t("Balance Ledger T3N", "T3N Ledger Balance")}
                       </div>
                       <div className="mt-1 truncate font-mono text-2xl font-bold text-emerald-300">
                         {metrics?.t3LiveLedger
@@ -774,14 +1006,20 @@ export function LandingPage() {
         </section>
 
         {/* SECCIÓN 4: TRES ESCENARIOS COTIDIANOS */}
-        <section id="escenarios" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+        <section
+          id="escenarios"
+          className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20"
+        >
           <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-xl space-y-2">
               <span className="text-xs font-bold tracking-widest text-teal-800 uppercase">
-                Uso cotidiano
+                {t("Uso cotidiano", "Everyday use")}
               </span>
               <h2 className="font-serif text-3xl font-semibold tracking-tight text-[#0B1220] sm:text-4xl">
-                Pensada para acompañarte antes, durante y después.
+                {t(
+                  "Pensada para acompañarte antes, durante y después.",
+                  "Built to protect you before, during, and after."
+                )}
               </h2>
             </div>
             <button
@@ -789,13 +1027,13 @@ export function LandingPage() {
               onClick={handleEnterApp}
               className="inline-flex items-center gap-2 self-start rounded-full border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-[#0B1220] transition hover:border-slate-400"
             >
-              Probar en modo SIMULATION
+              {t("Probar en modo SIMULATION", "Try in SIMULATION mode")}
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
           <div className="grid gap-6 md:grid-cols-3">
-            {SCENARIOS.map((sc) => (
+            {scenarios.map((sc) => (
               <article
                 key={sc.num}
                 className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-2xs transition hover:border-slate-300"
@@ -821,20 +1059,30 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SECCIÓN 5: MULTIPLATAFORMA + LÍNEAS CHILE */}
+        {/* SECCIÓN 5: MULTIPLATAFORMA + LÍNEAS DE AYUDA */}
         <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Tarjeta acceso Web / iPhone / Android */}
             <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 lg:col-span-7">
               <div className="space-y-4">
                 <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wider text-teal-800 uppercase">
-                  <Smartphone className="h-4 w-4" /> Disponible en cualquier teléfono
+                  <Smartphone className="h-4 w-4" />{" "}
+                  {t(
+                    "Disponible en cualquier teléfono",
+                    "Available on any phone"
+                  )}
                 </div>
                 <h3 className="font-serif text-2xl font-semibold text-[#0B1220] sm:text-3xl">
-                  Úsala directo en Web, iPhone (Safari) o Android APK.
+                  {t(
+                    "Úsala directo en Web, iPhone (Safari) o Android APK.",
+                    "Run directly on Web, iPhone (Safari PWA), or Android APK."
+                  )}
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600">
-                  En <strong>iPhone</strong> se instala desde Safari (<em>Compartir → Agregar a inicio</em>) sin dejar registro en la App Store. En <strong>Ajustes</strong> decides si abrir directo en Cifrate o activar un camuflaje discreto.
+                  {t(
+                    "En iPhone se instala desde Safari (Compartir → Agregar a inicio) sin dejar registro en la App Store. En Ajustes decides si abrir directo en Cifrate o activar un camuflaje discreto.",
+                    "On iPhone, install from Safari (Share → Add to Home Screen) without leaving an App Store download history. In Settings you choose whether to launch directly or enable a discreet disguise."
+                  )}
                 </p>
               </div>
 
@@ -844,14 +1092,14 @@ export function LandingPage() {
                   onClick={handleEnterApp}
                   className="inline-flex items-center gap-2 rounded-full bg-[#0B1220] px-6 py-3 text-xs font-bold text-white transition hover:bg-slate-800"
                 >
-                  Crear mi identidad ahora
+                  {t("Crear mi identidad ahora", "Create my identity now")}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
                 <Link
                   href="/vault/impact"
                   className="inline-flex items-center gap-2 rounded-full border border-slate-300 px-5 py-3 text-xs font-semibold text-[#0B1220] hover:bg-slate-50"
                 >
-                  Panel DoraHacks T3
+                  {t("Panel DoraHacks T3", "DoraHacks T3 Panel")}
                 </Link>
               </div>
             </div>
@@ -862,8 +1110,14 @@ export function LandingPage() {
                 <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-rose-700 uppercase">
                   <Phone className="h-4 w-4" />{" "}
                   {region === "CL"
-                    ? t("Red de Ayuda Oficial · Chile", "Official Helplines · Chile")
-                    : t("Líneas de Emergencia · Global", "Emergency Lines · Global")}
+                    ? t(
+                        "Red de Ayuda Oficial · Chile",
+                        "Official Helplines · Chile"
+                      )
+                    : t(
+                        "Líneas de Emergencia · Global",
+                        "Emergency Lines · Global"
+                      )}
                 </div>
                 <button
                   type="button"
