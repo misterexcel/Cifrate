@@ -16,11 +16,14 @@
 Using a single **`did:t3n`** sovereign identity (created passwordlessly or linked optionally with Google OIDC), users can manage multiple verified spaces and protect evidence inside **Terminal 3 (`T3N`) hardware TEE enclaves**:
 
 * **Personal Protection (Flagship):** Optional disguise (`Clima Santiago` via Open-Meteo or functional `Calculator`), `Quick Exit` (`Esc`), **Normal vs. Duress PIN** (`scrypt`-hashed; Duress shows a harmless decoy screen while silently triggering `REAL` TEE escalation + WhatsApp alerts), monitored **Accompany Me** journeys (15/30/60 min with 15s server watchdog), and in-RAM E2EE evidence capture.
-* **Multi-Space Ecosystem (`/vault/spaces` & `/join`):**
+* **Multi-Space Ecosystem (`/vault/spaces`, `/join`, & `/vault/credentials`):**
   * **Protection (`max 5`):** 1-use invites + `GUARDIANA_AUTORIZADA` VCs.
   * **Family & Friends (`max 15`):** `MIEMBRO_FAMILIA` VCs + one-tap `"Arrived safely"` check-ins.
   * **Neighbors & Communities (`max 100`):** Reusable group **QR codes** (generated 100% locally) + `VECINO_VERIFICADO` VCs + TEE-sealed community alerts.
   * **Sports Clubs & DAOs (`max 250`):** Reusable group QR + `SOCIO_CLUB_DAO` VCs + official notices, TEE-sealed meeting minutes, and verifiable polls.
+  * **Enterprise & Compliance (`max 500`):** Every Space provisions its own **Sovereign Space DID (`spaceDidT3n`)** as VC issuer (`COLABORADOR_VERIFICADO`), combining **Zero-Knowledge Anonymous Whistleblowing** (`WHISTLEBLOW`, ref. Ley Karin — visible only to `OWNER`/`ADMIN`, stripping `authorUserId` from DB while proving membership via TEE), field check-ins, and `ADMIN` role management.
+* **Verifiable Credential Wallet (`/vault/credentials`) & Public VC/Space DID Verifier (`/verify`):** Users can view their `did:t3n` and Space VCs with scannable verification QR codes, and any third party can validate VCs (`VERIFIED` / `REVOKED`) or resolve a `spaceDidT3n` publicly in Zero-Knowledge mode.
+* **Discreet Web Push Notifications (`VAPID` + PWA Service Worker):** Instant lock-screen-safe alerts for confidential whistleblows (`OWNER`/`ADMIN` only), neighbor alerts, and family check-ins, configurable in `/vault/settings`.
 * **Forensic E2EE Vault & `/verify`:** Audio, photo (`saveToGallery: false` on Android Capacitor), and incident logs encrypted in **browser RAM (`AES-256-GCM`)**, persisted as opaque `BYTEA` `.enc` blobs in PostgreSQL, exportable as **printable PDF + verifiable JSON** certificates, decryptable locally in RAM, and publicly verifiable without login at **`/verify`**.
 * **2-Minute Guided Drill (`/vault/drill`):** Safe `SIMULATION`-mode walkthrough executing real T3N `createIdentity`, `fanOutGrant`, `invoke()`, `sealEvidenceHash`, and `/api/evidence/verify` without alerting real contacts.
 
@@ -32,8 +35,8 @@ Todo `@terminal3/t3n-sdk` está estrictamente aislado en el backend Node ESM (`a
 
 | Capacidad | Implementación real en T3N | Impacto en tracción T3 |
 | :--- | :--- | :--- |
-| **Identidad Soberana (`did:t3n`)** | `createIdentity` provisiona un `did:t3n` real en T3N vía `handshake()` + `authenticate()` con llave efímera en RAM (destruida con `fill(0)` + `signOut()`). Soporta creación con PINs o acceso/vinculación opcional vía **Google OIDC** (almacenando solo hashes SHA-256). | **Efecto multiplicador 4x–250x:** 1 usuario + guardianas + miembros de Espacios (Familia, Vecinos, Clubes/DAOs). |
-| **Ecosistema Multi-Espacio + QR** | `Space`, `SpaceMember`, `SpaceInvite` y `SpacePost` permiten crear y unirse vía **QR grupal offline (`/join`)** vinculando un `did:t3n` existente o creando uno nuevo + emitiendo VCs por rol (`T3 Verify`). | Incorporación masiva de socios/vecinos con DIDs y VCs reales en T3N. |
+| **Identidad Soberana (`did:t3n`)** | `createIdentity` provisiona un `did:t3n` real en T3N vía `handshake()` + `authenticate()` con llave efímera en RAM (destruida con `fill(0)` + `signOut()`). Cada Espacio provisiona además su propio **`spaceDidT3n`** emisor de VCs. | **Efecto multiplicador 4x–500x:** 1 usuario + guardianas + Espacios soberanos (Familia, Vecinos, Clubes/DAOs, Empresas). |
+| **Ecosistema Multi-Espacio + Wallet VC** | `Space`, `SpaceMember`, `SpaceInvite` y `SpacePost` permiten crear y unirse vía **QR grupal offline (`/join`)** emitiendo VCs por rol (`T3 Verify`), gestionadas en **`/vault/credentials`** con QR verificable en **`/verify?tab=credential`**. | Incorporación masiva de socios, vecinos y colaboradores con DIDs y VCs reales en T3N. |
 | **Contrato TEE en Rust (WASM)** | `contracts/cifrate-safety-tee` (`v0.1.0`) desplegado en T3N Testnet con funciones `save-policy`, `trigger-emergency` y `seal-evidence`. | Ejecución verificable en enclave TDX / SEV-SNP con consumo real de créditos. |
 | **Agente Delegado (`Agent Command`)** | `updateMemberDelegation` con `fanOutGrant` autoriza al agente a invocar acciones en modos `SIMULATION`, `REAL` y `DURESS`, además de actas, alertas barriales y votaciones en Espacios. | Pruebas seguras en vivo (`SIMULATION`) y **Simulacro Guiado (2 min)** sin falsas alarmas. |
 | **Bóveda Forense E2EE + `/verify`** | Cifrado **AES-256-GCM** y **SHA-256** en RAM antes de enviar; persistencia opaca `BYTEA` en PostgreSQL + descarga `.enc` + descifrado pericial local en RAM + verificador público Zero-Knowledge en `/verify`. | Custodia persistente entre redeploys + certificado pericial PDF/JSON. |
@@ -72,15 +75,17 @@ Cifrate/
 ├── packages/shared/                # DTOs compartidos y líneas de emergencia (CL + Global)
 ├── apps/api/                       # Backend Fastify (Node ESM) + Prisma + T3Gateway + Watchdog + WhatsApp
 │   ├── Dockerfile                  # Imagen multi-stage Debian slim (Prisma + WASM T3N)
-│   ├── prisma/schema.prisma        # Modelos Zero-Plaintext (User, TrustedContact, Space*, EvidenceRecord, etc.)
+│   ├── prisma/schema.prisma        # Modelos Zero-Plaintext (User, Space*, PushSubscription, EvidenceRecord)
+│   ├── src/routes/push.ts          # Notificaciones Web Push discretas vía VAPID
 │   └── src/lib/crypto.test.ts      # Suite de tests unitarios/integración (node:test)
 ├── apps/web/                       # Next.js App Router (output: 'export') + PWA + Capacitor 7 Android
-│   ├── src/app/vault/spaces/       # Ecosistema Multi-Espacio + QR offline + votaciones/actas TEE
+│   ├── src/app/vault/spaces/       # Ecosistema Multi-Espacio (5 plantillas incl. ENTERPRISE) + QR offline
+│   ├── src/app/vault/credentials/  # Wallet de Verifiable Credentials con QR verificable en T3N
 │   ├── src/app/join/               # Onboarding grupal por enlace/QR (/join?code=...)
-│   ├── src/app/verify/             # Verificador público Zero-Knowledge (/verify)
+│   ├── src/app/verify/             # Verificador público Zero-Knowledge (Sellos TEE + VCs / Space DIDs)
 │   ├── src/app/vault/drill/        # Simulacro Guiado de 2 minutos (/vault/drill)
 │   ├── src/app/privacy & terms/    # Páginas legales bilingües (/privacy y /terms)
-│   └── android/                    # Proyecto Android Gradle (cifrate-v2.0-debug.apk)
+│   └── android/                    # Proyecto Android Gradle (cifrate-v3.0-debug.apk)
 ├── contracts/cifrate-safety-tee/   # Contrato Rust WASM (wasm32-wasip2) para enclave T3N
 ├── docker-compose.yml              # PostgreSQL 16 local (puerto 5433)
 └── render.yaml                     # Blueprint de despliegue público (DB + API Docker + Web Static)
@@ -120,18 +125,18 @@ npm run dev
 ## 6. Guía Rápida para Evaluadores / Jueces (DoraHacks)
 
 1. **Onboarding & Simulacro Guiado (`/vault/drill`):** Entra desde `/` creando un `did:t3n` (o con Google OIDC) y ejecuta el **Simulacro Guiado de 2 min** (4 pasos en modo `SIMULATION` sin disparar alertas reales).
-2. **Ecosistema Multi-Espacio + QR (`/vault/spaces` → `/join`):** Crea un espacio **Familia**, **Vecinos** o **Club/DAO**, genera un **código QR grupal** y ábrelo en otra pestaña para emitir nuevas identidades `did:t3n` + credenciales `T3 Verify` en segundos.
+2. **Ecosistema Multi-Espacio + Empresas + Wallet VC (`/vault/spaces` → `/join` → `/vault/credentials`):** Crea un espacio **Familia**, **Vecinos**, **Club/DAO** o **Empresas / Cumplimiento** (con canal confidencial `WHISTLEBLOW` en Modo Anónimo Verificable y roles `ADMIN`), genera un **código QR grupal** para emitir nuevas identidades `did:t3n` + VCs en segundos y verifica cualquier credencial o `spaceDidT3n` vía QR en **`/verify?tab=credential`**.
 3. **Círculo de Protección + WhatsApp (`/vault/circle` → `/invite`):** Invita guardianas con enlace 1-toque `wa.me` y teléfono cifrado AES-256-GCM.
 4. **Acompáñame & PIN de Coacción (`/vault/journey`):** Prueba cerrar un trayecto con PIN normal vs. PIN de coacción (`DURESS`) y revisa el escalamiento automático del *watchdog* (`journey-watchdog.ts`).
 5. **Bóveda Forense + Descifrado RAM + `/verify`:** Registra una bitácora o audio en RAM (`/vault/evidence`), exporta **PDF / JSON**, descárgalo en `.enc`, descífralo en RAM y compruébalo en **`/verify`**.
-6. **Dashboard de Tracción (`/vault/impact`):** Audita en vivo `did:t3n` únicos, Espacios, invocaciones, evidencias selladas y saldo/cargos reales del ledger T3N.
+6. **Dashboard de Tracción (`/vault/impact`) y Web Push (`/vault/settings`):** Audita en vivo `did:t3n` únicos (incluyendo `spaceDidsCount`), Espacios, invocaciones, saldo T3N y activa notificaciones Push discretas vía VAPID.
 
 ---
 
 ## 7. Móvil: iPhone (iOS PWA) y APK Android (`Capacitor 7`)
 
-* **iPhone (Safari PWA):** Abre `https://cifrate-nu.vercel.app` → *Compartir* → *Agregar a inicio* (sin historial en App Store).
-* **Android APK (`cifrate-v2.0-debug.apk`):** Integra `@capacitor/camera` (`saveToGallery: false`), `@capacitor/geolocation` y `@capacitor/haptics`.
+* **iPhone (Safari PWA):** Abre `https://cifrate-nu.vercel.app` → *Compartir* → *Agregar a inicio* (sin historial en App Store; incluye soporte Web Push PWA en iOS 16.4+).
+* **Android APK (`cifrate-v3.0-debug.apk`):** `10,254,531` bytes · `SHA-256`: `22F84E26E5C9D6511A46D5C7EAD6A7DBE1C5E306C24AB8AB10B1777C6B32D781`. Integra `@capacitor/camera` (`saveToGallery: false`), `@capacitor/geolocation` y `@capacitor/haptics`.
 
 ```powershell
 $env:NEXT_PUBLIC_API_URL = "https://cifrate-api.onrender.com"
@@ -144,9 +149,7 @@ cd apps\web\android
 
 ---
 
-## 8. Roadmap Próxima Etapa (Fase 4)
+## 8. Roadmap Próxima Etapa (Fase 5 — Despliegue Comercial)
 
-* **DID Soberano por Espacio (`spaceDidT3n`):** cada Espacio provisiona su propio `did:t3n` emisor de credenciales.
-* **Vertical Empresas (`ENTERPRISE`):** Canal de Denuncias Confidencial E2EE (ref. Ley Karin / Whistleblowing con **Modo Anónimo Verificable**), seguridad en terreno y roles avanzados `ADMIN`.
-* **Billetera de Credenciales VC (`/vault/credentials`):** carnet verificable con QR y verificación pública de membresías en `/verify`.
-* **Notificaciones Web Push nativas (PWA + VAPID)** + paso comercial de **WhatsApp Cloud API Live** con eSIM `+56 9` y compilación de **`cifrate-v3.0-debug.apk`**.
+* **Meta WhatsApp Cloud API Live (Producción abierta):** activación con eSIM prepago chilena (`+56 9`) dedicada, aprobación de plantilla oficial `cifrate_alerta_emergencia`, token permanente de System User en Meta Business y cambio de estado de la App de Meta a **Live / En producción**.
+* **VAPID en Producción + Releases `v3.0.0`:** configurar `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en Render y adjuntar `cifrate-v3.0-debug.apk` al Release `v3.0.0` en GitHub.
