@@ -36,10 +36,12 @@ import type {
   SpaceType,
   WhistleblowCaseStatus
 } from "@cifrate/shared";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { QrCodeBox } from "@/components/QrCodeBox";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n";
 import { clearEphemeralSession } from "@/lib/session";
 
 const TEMPLATE_META: Record<
@@ -85,6 +87,7 @@ const TEMPLATE_META: Record<
 
 function SpacesContent() {
   const router = useRouter();
+  const { t } = useI18n();
   const searchParams = useSearchParams();
   const initialSpaceId = searchParams.get("id") ?? "";
 
@@ -525,21 +528,27 @@ function SpacesContent() {
             </Link>
             <div>
               <h1 className="text-base font-bold text-white">
-                Ecosistema · Mis Espacios
+                {t("Ecosistema · Mis Espacios", "Ecosystem · My Spaces")}
               </h1>
               <p className="text-xs text-slate-400">
-                Protección, Familia, Vecinos, Clubes/DAOs y Empresas
+                {t(
+                  "Protección, Familia, Vecinos, Clubes/DAOs y Empresas",
+                  "Protection, Family, Neighbors, Clubs/DAOs & Enterprise"
+                )}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setCreateOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-500"
-          >
-            <Plus className="h-3.5 w-3.5" /> Nuevo
-          </button>
+          <div className="flex items-center gap-1.5">
+            <LanguageToggle variant="dark" />
+            <button
+              type="button"
+              onClick={() => setCreateOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-500"
+            >
+              <Plus className="h-3.5 w-3.5" /> {t("Nuevo", "New")}
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -660,11 +669,14 @@ function SpacesContent() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-teal-300">
                   <Fingerprint className="h-3.5 w-3.5" />
-                  DID Soberano del Espacio (Emisor VC)
+                  {t(
+                    "DID Soberano del Espacio (Emisor VC)",
+                    "Space Sovereign DID (VC Issuer)"
+                  )}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
-                    Rol: {detail.space.myRole}
+                    {t("Rol:", "Role:")} {detail.space.myRole}
                   </span>
                   {isOwner && (
                     <button
@@ -677,7 +689,7 @@ function SpacesContent() {
                       }`}
                     >
                       <Settings className="h-3 w-3" />
-                      Administrar Espacio
+                      {t("Administrar Espacio", "Manage Space")}
                     </button>
                   )}
                 </div>

@@ -98,3 +98,56 @@ export async function sendPushToUsers(
 
   return { sent, failed, mode: "live" };
 }
+
+export async function sendEmergencyPushToGuardians(
+  ownerUserId: string,
+  ownerAlias: string
+): Promise<{ sent: number; failed: number; mode: "live" | "unconfigured" }> {
+  const guardians = await prisma.trustedContact.findMany({
+    where: {
+      ownerId: ownerUserId,
+      status: "VERIFIED",
+      contactDidT3n: { not: null }
+    },
+    select: { contactDidT3n: true }
+  });
+
+  const guardianDids = Array.from(
+    new Set(
+      guardians
+        .map((g) => g.contactDidT3n)
+        .filter((did): did is string => Boolean(did))
+    )
+  );
+
+  if (guardianDids.length === 0) {
+    return {
+      sent: 0,
+      failed: 0,
+      mode: isPushConfigured() ? "live" : "unconfigured"
+    };
+  }
+
+  const users = await prisma.user.findMany({
+    where: { didT3n: { in: guardianDids } },
+    select: { id: true }
+  });
+
+  if (users.length === 0) {
+    return {
+      sent: 0,
+      failed: 0,
+      mode: isPushConfigured() ? "live" : "unconfigured"
+    };
+  }
+
+  return sendPushToUsers(
+    users.map((u) => u.id),
+    {
+      title: "Cifrate · Aviso de Círculo",
+      body: `${ownerAlias} activó un aviso de resguardo en su círculo.`,
+      url: "/vault/spaces",
+      tag: `cifrate-emergency-${ownerUserId}`
+    }
+  );
+}

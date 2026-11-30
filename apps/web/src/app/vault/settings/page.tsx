@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { CamouflagePreset, UserProfileResponse } from "@cifrate/shared";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
@@ -278,13 +279,19 @@ export default function VaultSettingsPage() {
       <QuickExitBar />
 
       <main className="mx-auto max-w-md space-y-5 px-4 pb-24 pt-5">
-        <div>
-          <h1 className="text-lg font-bold text-white">
-            Ajustes y Camuflaje Opcional
-          </h1>
-          <p className="text-xs text-slate-400">
-            El camuflaje viene apagado por defecto. Actívalo aquí solo si necesitas ocultar la app en este dispositivo.
-          </p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-lg font-bold text-white">
+              {t("Ajustes y Camuflaje Opcional", "Settings & Optional Camouflage")}
+            </h1>
+            <p className="text-xs text-slate-400">
+              {t(
+                "El camuflaje viene apagado por defecto. Actívalo aquí solo si necesitas ocultar la app en este dispositivo.",
+                "Camouflage is off by default. Enable it here only if you need to disguise the app on this device."
+              )}
+            </p>
+          </div>
+          <LanguageToggle variant="dark" />
         </div>
 
         {message && (
@@ -352,11 +359,14 @@ export default function VaultSettingsPage() {
 
         <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-white">
-            <MailCheck className="h-4 w-4 text-teal-400" /> Cuenta de Google y Recuperación de DID
+            <MailCheck className="h-4 w-4 text-teal-400" />{" "}
+            {t("Cuenta de Google y Recuperación de DID", "Google Account & DID Recovery")}
           </div>
           <p className="text-[11px] leading-relaxed text-slate-400">
-            Asocia opcionalmente tu correo de Google para recuperar tu{" "}
-            <code>did:t3n</code> en otro teléfono. Solo guardamos un hash SHA-256 (cero correo en claro).
+            {t(
+              "Asocia opcionalmente tu correo de Google para recuperar tu did:t3n en otro teléfono. Solo guardamos un hash SHA-256 (cero correo en claro).",
+              "Optionally link your Google email to recover your did:t3n on another phone. We only store a SHA-256 hash (zero plaintext email)."
+            )}
           </p>
 
           {profile?.hasGoogleLinked ? (
@@ -484,7 +494,8 @@ export default function VaultSettingsPage() {
 
         <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-white">
-            <Fingerprint className="h-4 w-4 text-sky-400" /> Tu Identidad Soberana
+            <Fingerprint className="h-4 w-4 text-sky-400" />{" "}
+            {t("Tu Identidad Soberana", "Your Sovereign Identity")}
           </div>
           {profile ? (
             <div className="space-y-1 text-xs">
@@ -496,7 +507,9 @@ export default function VaultSettingsPage() {
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-400">Cargando perfil...</p>
+            <p className="text-xs text-slate-400">
+              {t("Cargando perfil...", "Loading profile...")}
+            </p>
           )}
         </section>
 
@@ -505,14 +518,14 @@ export default function VaultSettingsPage() {
             href="/vault/impact"
             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 py-3 text-xs font-semibold text-sky-300 hover:bg-slate-800"
           >
-            <BarChart3 className="h-4 w-4" /> Métricas T3
+            <BarChart3 className="h-4 w-4" /> {t("Métricas T3", "T3 Metrics")}
           </Link>
           <button
             type="button"
             onClick={handleLockAndPreview}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-500/40 bg-teal-500/15 py-3 text-xs font-semibold text-teal-200 hover:bg-teal-500/25"
           >
-            <LogOut className="h-4 w-4" /> Bloquear y Ver Inicio
+            <LogOut className="h-4 w-4" /> {t("Bloquear y Ver Inicio", "Lock & Preview Home")}
           </button>
         </div>
       </main>

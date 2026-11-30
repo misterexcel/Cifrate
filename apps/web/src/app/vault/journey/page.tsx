@@ -15,9 +15,11 @@ import type {
   ExecutionMode
 } from "@cifrate/shared";
 import { ChileHelplinesCard } from "@/components/ChileHelplinesCard";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n";
 
 const DURATIONS: Array<15 | 30 | 60> = [15, 30, 60];
 
@@ -33,6 +35,7 @@ function formatRemaining(expiresAtIso: string, nowMs: number): string {
 
 export default function SafeJourneyPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [data, setData] = useState<ActiveJourneyResponse | null>(null);
   const [duration, setDuration] = useState<15 | 30 | 60>(15);
   const [mode, setMode] = useState<ExecutionMode>("SIMULATION");
@@ -127,21 +130,27 @@ export default function SafeJourneyPage() {
       <QuickExitBar />
 
       <main className="mx-auto max-w-md space-y-4 px-4 pb-24 pt-5">
-        <div className="flex items-center gap-2">
-          <Link
-            href="/vault"
-            className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:bg-slate-800"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <h1 className="text-base font-bold text-white">
-              Acompáñame (Trayecto Seguro)
-            </h1>
-            <p className="text-xs text-slate-400">
-              Si no confirmas tu llegada a tiempo, el Agente TEE escala la alerta
-            </p>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Link
+              href="/vault"
+              className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:bg-slate-800"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div>
+              <h1 className="text-base font-bold text-white">
+                {t("Acompáñame (Trayecto Seguro)", "Accompany Me (Safe Journey)")}
+              </h1>
+              <p className="text-xs text-slate-400">
+                {t(
+                  "Si no confirmas tu llegada a tiempo, el Agente TEE escala la alerta",
+                  "If you do not check in on time, the TEE Agent escalates the alert"
+                )}
+              </p>
+            </div>
           </div>
+          <LanguageToggle variant="dark" />
         </div>
 
         {error && (
@@ -179,7 +188,10 @@ export default function SafeJourneyPage() {
 
             <form onSubmit={handleCheckin} className="space-y-3">
               <label className="block text-xs text-slate-300">
-                Ingresa tu PIN para confirmar que llegaste bien
+                {t(
+                  "Ingresa tu PIN para confirmar que llegaste bien",
+                  "Enter your PIN to confirm you arrived safely"
+                )}
               </label>
               <input
                 type="password"
@@ -197,7 +209,7 @@ export default function SafeJourneyPage() {
                   disabled={busy}
                   className="flex-1 rounded-xl bg-teal-600 py-3 text-sm font-semibold text-white transition hover:bg-teal-500 disabled:opacity-50"
                 >
-                  {busy ? "Validando..." : "Llegué bien"}
+                  {busy ? t("Validando...", "Validating...") : t("Llegué bien", "I arrived safely")}
                 </button>
                 <button
                   type="button"
@@ -205,7 +217,7 @@ export default function SafeJourneyPage() {
                   onClick={() => void handleCancel()}
                   className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-3 text-xs font-semibold text-slate-300 hover:bg-slate-700"
                 >
-                  <XCircle className="h-4 w-4" /> Cancelar
+                  <XCircle className="h-4 w-4" /> {t("Cancelar", "Cancel")}
                 </button>
               </div>
             </form>
@@ -217,7 +229,7 @@ export default function SafeJourneyPage() {
           >
             <div>
               <label className="mb-2 block text-xs font-medium text-slate-300">
-                Duración estimada del trayecto
+                {t("Duración estimada del trayecto", "Estimated journey duration")}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {DURATIONS.map((mins) => (
@@ -273,7 +285,9 @@ export default function SafeJourneyPage() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 py-3 text-sm font-bold text-white transition hover:bg-amber-500 disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
-              {busy ? "Iniciando en TEE..." : "Iniciar Acompáñame"}
+              {busy
+                ? t("Iniciando en TEE...", "Starting in TEE...")
+                : t("Iniciar Acompáñame", "Start Safe Journey")}
             </button>
           </form>
         )}

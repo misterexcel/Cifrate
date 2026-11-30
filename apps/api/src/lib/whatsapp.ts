@@ -6,6 +6,7 @@ import type {
 import { env } from "../config/env.js";
 import { decryptContactSecret, sha256Hex } from "./crypto.js";
 import { prisma } from "./prisma.js";
+import { sendEmergencyPushToGuardians } from "./push.js";
 
 export interface DispatchWhatsAppAlertParams {
   userId: string;
@@ -131,6 +132,10 @@ async function sendViaWhatsAppCloudApi(params: {
 export async function dispatchEmergencyWhatsAppAlerts(
   params: DispatchWhatsAppAlertParams
 ): Promise<WhatsAppDispatchSummary> {
+  void sendEmergencyPushToGuardians(params.userId, params.ownerAlias).catch(
+    () => {}
+  );
+
   const mode = getEffectiveWhatsAppMode();
   const guardians = await prisma.trustedContact.findMany({
     where: {

@@ -20,9 +20,11 @@ import {
   Unlock
 } from "lucide-react";
 import type { EvidenceRecordDto, EvidenceType, ExecutionMode } from "@cifrate/shared";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n";
 import {
   downloadForensicCertificateJson,
   openPrintableForensicPdf
@@ -56,6 +58,7 @@ function formatElapsed(seconds: number): string {
 
 export default function EvidenceVaultPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [evidences, setEvidences] = useState<EvidenceRecordDto[]>([]);
   const [mode, setMode] = useState<ExecutionMode>("SIMULATION");
   const [recording, setRecording] = useState(false);
@@ -478,19 +481,25 @@ export default function EvidenceVaultPage() {
           </Link>
           <div className="min-w-0 flex-1">
             <h1 className="text-base font-bold text-white">
-              Bóveda Forense E2EE
+              {t("Bóveda Forense E2EE", "E2EE Forensic Vault")}
             </h1>
             <p className="text-xs text-slate-400">
-              Cifrado AES-256-GCM en RAM (sin galería) + sello Merkle TEE
+              {t(
+                "Cifrado AES-256-GCM en RAM (sin galería) + sello Merkle TEE",
+                "In-RAM AES-256-GCM encryption (no gallery) + TEE Merkle seal"
+              )}
             </p>
           </div>
-          <Link
-            href="/verify"
-            className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300 hover:bg-teal-900/40"
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            /verify
-          </Link>
+          <div className="flex items-center gap-1.5">
+            <LanguageToggle variant="dark" />
+            <Link
+              href="/verify"
+              className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-teal-300 hover:bg-teal-900/40"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              /verify
+            </Link>
+          </div>
         </div>
 
         {error && (
@@ -509,7 +518,7 @@ export default function EvidenceVaultPage() {
         <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
-              <Lock className="h-4 w-4" /> Captura Cifrada en Origen
+              <Lock className="h-4 w-4" /> {t("Captura Cifrada en Origen", "Encrypted Client Capture")}
             </span>
             <div className="inline-flex rounded-xl bg-slate-950 p-1 text-[11px] font-semibold">
               <button
@@ -554,18 +563,24 @@ export default function EvidenceVaultPage() {
                     <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
                     <Square className="h-4 w-4 text-rose-400" />
                   </div>
-                  <span>Detener ({formatElapsed(recordingSeconds)})</span>
+                  <span>{t("Detener", "Stop")} ({formatElapsed(recordingSeconds)})</span>
                 </>
               ) : (
                 <>
-                  <Mic className="h-5 w-5 text-indigo-400" /> Grabar Audio RAM
+                  <Mic className="h-5 w-5 text-indigo-400" /> {t("Grabar Audio RAM", "Record RAM Audio")}
                 </>
               )}
             </button>
 
             <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-950 py-4 text-xs font-semibold text-slate-200 transition hover:border-indigo-400">
               <Camera className="h-5 w-5 text-teal-400" />
-              <span>{busy ? "Cifrando..." : nativeMode ? "Archivo / PDF" : "Foto / Archivo"}</span>
+              <span>
+                {busy
+                  ? t("Cifrando...", "Encrypting...")
+                  : nativeMode
+                    ? t("Archivo / PDF", "File / PDF")
+                    : t("Foto / Archivo", "Photo / File")}
+              </span>
               <input
                 type="file"
                 accept="image/*,audio/*,application/pdf"
@@ -596,10 +611,10 @@ export default function EvidenceVaultPage() {
           >
             <span className="inline-flex items-center gap-2">
               <NotebookPen className="h-4 w-4 text-teal-400" />
-              Bitácora de Incidentes Cifrada (E2EE)
+              {t("Bitácora de Incidentes Cifrada (E2EE)", "Encrypted Incident Log (E2EE)")}
             </span>
             <span className="text-[11px] text-teal-300">
-              {logOpen ? "Ocultar" : "Registrar relato"}
+              {logOpen ? t("Ocultar", "Hide") : t("Registrar relato", "Write entry")}
             </span>
           </button>
 

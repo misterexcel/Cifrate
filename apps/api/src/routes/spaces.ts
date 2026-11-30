@@ -19,7 +19,7 @@ import type {
   WhistleblowCaseStatus
 } from "@cifrate/shared";
 import { optionalAuth, requireAuth } from "../lib/auth-guard.js";
-import { sha256Hex } from "../lib/crypto.js";
+import { hashPin, sha256Hex, signSessionToken } from "../lib/crypto.js";
 import { prisma } from "../lib/prisma.js";
 import { sendPushToUsers } from "../lib/push.js";
 import { getT3Gateway } from "../t3/index.js";
@@ -68,7 +68,16 @@ const createInviteSchema = z.object({
 
 const joinSpaceSchema = z.object({
   code: z.string().trim().min(12),
-  memberAlias: z.string().trim().min(2).max(40).optional()
+  memberAlias: z.string().trim().min(2).max(40).optional(),
+  createAccount: z.boolean().optional(),
+  normalPin: z
+    .string()
+    .regex(/^\d{4,6}$/, "El PIN debe tener entre 4 y 6 dígitos")
+    .optional(),
+  duressPin: z
+    .string()
+    .regex(/^\d{4,6}$/, "El PIN de coacción debe tener entre 4 y 6 dígitos")
+    .optional()
 });
 
 const createPostSchema = z.object({
@@ -601,10 +610,25 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const auth = await optionalAuth(request);
+    const wantsNewAccount = !auth && Boolean(parsed.data.createAccount);
+    if (wantsNewAccount) {
+      if (!parsed.data.normalPin) {
+        return reply.code(400).send({
+          error: "Debes ingresar un PIN normal de 4 a 6 dígitos para crear tu cuenta"
+        });
+      }
+      if (parsed.data.duressPin && parsed.data.duressPin === parsed.data.normalPin) {
+        return reply.code(400).send({
+          error: "El PIN de coacción debe ser distinto al PIN normal"
+        });
+      }
+    }
+
     const t3 = getT3Gateway();
     const tpl = SPACE_TEMPLATES[invite.space.type];
 
     let memberDidT3n: string;
+    let tenantIdHex = "";
     let linkedUserId: string | null = null;
     let aliasLabel = parsed.data.memberAlias?.trim() || "Miembro";
     let usedExistingDid = false;
@@ -623,11 +647,13 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       } else {
         const createdId = await t3.createIdentity(`${tpl.vcRoleLabel}:${aliasLabel}`);
         memberDidT3n = createdId.didT3n;
+        tenantIdHex = createdId.tenantIdHex;
         createdIdentityCredits = createdId.creditsConsumed;
       }
     } else {
       const createdId = await t3.createIdentity(`${tpl.vcRoleLabel}:${aliasLabel}`);
       memberDidT3n = createdId.didT3n;
+      tenantIdHex = createdId.tenantIdHex;
       createdIdentityCredits = createdId.creditsConsumed;
     }
 
@@ -668,7 +694,43 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       aliasLabel: `${tpl.vcRoleLabel}:${aliasLabel}`
     });
 
+    let preparedPinHashes: {
+      normalPinHash: string;
+      duressPinHash: string;
+    } | null = null;
+    if (wantsNewAccount && parsed.data.normalPin) {
+      let effectiveDuress = parsed.data.duressPin;
+      if (!effectiveDuress) {
+        do {
+          effectiveDuress = String(Math.floor(100000 + Math.random() * 900000));
+        } while (effectiveDuress === parsed.data.normalPin);
+      }
+      const [normalPinHash, duressPinHash] = await Promise.all([
+        hashPin(parsed.data.normalPin),
+        hashPin(effectiveDuress)
+      ]);
+      preparedPinHashes = { normalPinHash, duressPinHash };
+    }
+
+    let accountCreated = false;
+    let sessionToken: string | null = null;
+
     await prisma.$transaction(async (tx) => {
+      if (preparedPinHashes) {
+        const createdUser = await tx.user.create({
+          data: {
+            didT3n: memberDidT3n,
+            tenantIdHex: tenantIdHex || "0x0",
+            aliasPublic: aliasLabel,
+            normalPinHash: preparedPinHashes.normalPinHash,
+            duressPinHash: preparedPinHashes.duressPinHash,
+            camouflagePreset: "NONE"
+          }
+        });
+        linkedUserId = createdUser.id;
+        accountCreated = true;
+      }
+
       await tx.spaceMember.upsert({
         where: {
           spaceId_memberDidT3n: {
@@ -710,7 +772,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
       if (!usedExistingDid) {
         logs.push({
-          userId: invite.space.owner.id,
+          userId: linkedUserId ?? invite.space.owner.id,
           operation: "CREATE_DID",
           mode: "REAL",
           creditsConsumed: createdIdentityCredits,
@@ -729,6 +791,14 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       await tx.t3TelemetryLog.createMany({ data: logs });
     });
 
+    if (accountCreated && linkedUserId) {
+      sessionToken = await signSessionToken({
+        sub: linkedUserId,
+        didT3n: memberDidT3n,
+        isDuress: false
+      });
+    }
+
     const response: JoinSpaceResponse = {
       spaceId: invite.space.id,
       spaceDidT3n: invite.space.spaceDidT3n,
@@ -738,7 +808,9 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       vcRoleLabel: tpl.vcRoleLabel,
       vcReceiptId: credential.vcReceiptId,
       aliasLabel,
-      usedExistingDid
+      usedExistingDid,
+      accountCreated,
+      sessionToken
     };
 
     return reply.code(200).send(response);

@@ -20,9 +20,11 @@ import type {
   TrustedContactDto,
   WhatsAppDeliveryMode
 } from "@cifrate/shared";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n";
 
 function normalizePhoneForWaMe(raw: string): string {
   let digits = raw.replace(/\D/g, "");
@@ -36,6 +38,7 @@ function normalizePhoneForWaMe(raw: string): string {
 
 export default function CirclePage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [contacts, setContacts] = useState<TrustedContactDto[]>([]);
   const [whatsappMode, setWhatsappMode] =
     useState<WhatsAppDeliveryMode>("fallback");
@@ -167,18 +170,22 @@ export default function CirclePage() {
           </Link>
           <div className="min-w-0 flex-1">
             <h1 className="text-base font-bold text-white">
-              Círculo de Confianza
+              {t("Círculo de Confianza", "Trusted Circle")}
             </h1>
             <p className="text-xs text-slate-400">
-              Invita 3 a 5 guardianas (cada una crea su did:t3n + VC)
+              {t(
+                "Invita 3 a 5 guardianas (cada una crea su did:t3n + VC)",
+                "Invite 3 to 5 guardians (each creates a did:t3n + VC)"
+              )}
             </p>
           </div>
+          <LanguageToggle variant="dark" />
         </div>
 
         <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-slate-300">
             <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
-            Alertas automáticas WhatsApp:
+            {t("Alertas automáticas WhatsApp:", "Automatic WhatsApp alerts:")}
           </span>
           <span
             className={`rounded-full px-2 py-0.5 font-semibold ${
@@ -188,8 +195,8 @@ export default function CirclePage() {
             }`}
           >
             {whatsappMode === "cloud"
-              ? "Cloud API activa"
-              : "Modo fallback verificable"}
+              ? t("Cloud API activa", "Cloud API active")
+              : t("Modo fallback verificable", "Verifiable fallback mode")}
           </span>
         </div>
 
@@ -204,7 +211,7 @@ export default function CirclePage() {
           className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4"
         >
           <label className="block text-xs font-medium text-slate-300">
-            Nueva invitación única (válida 24 hrs)
+            {t("Nueva invitación única (válida 24 hrs)", "New one-time invite (valid 24 hrs)")}
           </label>
           <input
             type="text"
@@ -213,7 +220,7 @@ export default function CirclePage() {
             maxLength={40}
             value={aliasLabel}
             onChange={(e) => setAliasLabel(e.target.value)}
-            placeholder="Alias guardiana (ej. Hermana, Vale, Mamá)"
+            placeholder={t("Alias guardiana (ej. Hermana, Vale, Mamá)", "Guardian alias (e.g. Sister, Alex, Mom)")}
             className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-teal-500"
           />
 
@@ -223,13 +230,15 @@ export default function CirclePage() {
               maxLength={30}
               value={guardianPhone}
               onChange={(e) => setGuardianPhone(e.target.value)}
-              placeholder="WhatsApp opcional (ej. +56 9 1234 5678)"
+              placeholder={t("WhatsApp opcional (ej. +56 9 1234 5678)", "Optional WhatsApp (e.g. +1 555 123 4567)")}
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500"
             />
             <p className="flex items-center gap-1 text-[10px] text-slate-400">
               <ShieldCheck className="h-3 w-3 shrink-0 text-teal-400" />
-              El teléfono se cifra con AES-256-GCM en servidor (Zero-Plaintext)
-              para alertas silenciosas.
+              {t(
+                "El teléfono se cifra con AES-256-GCM en servidor (Zero-Plaintext) para alertas silenciosas.",
+                "Phone numbers are encrypted with AES-256-GCM server-side (Zero-Plaintext) for silent alerts."
+              )}
             </p>
           </div>
 
@@ -239,7 +248,9 @@ export default function CirclePage() {
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-teal-500 disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4" />
-            {loading ? "Generando invitación..." : "Crear invitación única"}
+            {loading
+              ? t("Generando invitación...", "Generating invite...")
+              : t("Crear invitación única", "Create one-time invite")}
           </button>
         </form>
 

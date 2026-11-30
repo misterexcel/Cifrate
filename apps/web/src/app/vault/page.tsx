@@ -24,13 +24,16 @@ import type {
   UserProfileResponse
 } from "@cifrate/shared";
 import { ChileHelplinesCard } from "@/components/ChileHelplinesCard";
+import { LanguageToggle } from "@/components/LanguageToggle";
 import { QuickExitBar } from "@/components/QuickExitBar";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n";
 import { clearEphemeralSession } from "@/lib/session";
 
 export default function VaultHomePage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [overview, setOverview] = useState<EmergencyOverviewResponse | null>(
     null
@@ -146,21 +149,24 @@ export default function VaultHomePage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-400">
-                Identidad Soberana Activa
+                {t("Identidad Soberana Activa", "Active Sovereign Identity")}
               </span>
               <h1 className="mt-0.5 text-lg font-bold text-white">
-                Hola, {profile?.aliasPublic ?? "..."}
+                {t("Hola,", "Hello,")} {profile?.aliasPublic ?? "..."}
               </h1>
             </div>
-            <ShieldCheck className="h-6 w-6 text-teal-400" />
+            <div className="flex items-center gap-2">
+              <LanguageToggle variant="dark" />
+              <ShieldCheck className="h-6 w-6 text-teal-400" />
+            </div>
           </div>
 
           <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
             <span className="text-[10px] uppercase tracking-wider text-slate-400">
-              Tu DID (T3 Identity)
+              {t("Tu DID (T3 Identity)", "Your DID (T3 Identity)")}
             </span>
             <p className="break-all font-mono text-xs text-sky-300">
-              {profile?.didT3n ?? "Cargando..."}
+              {profile?.didT3n ?? t("Cargando...", "Loading...")}
             </p>
           </div>
         </section>
@@ -169,10 +175,13 @@ export default function VaultHomePage() {
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-white">
-                Agente de Emergencia (TEE)
+                {t("Agente de Emergencia (TEE)", "Emergency Agent (TEE)")}
               </h2>
               <p className="text-[11px] text-slate-400">
-                Ejecuta políticas verificadas en enclave Terminal 3
+                {t(
+                  "Ejecuta políticas verificadas en enclave Terminal 3",
+                  "Execute verified policies inside Terminal 3 enclave"
+                )}
               </p>
             </div>
 
@@ -214,17 +223,17 @@ export default function VaultHomePage() {
           >
             <AlertTriangle className="h-4 w-4" />
             {busyAction === "trigger"
-              ? "Ejecutando en enclave TEE..."
+              ? t("Ejecutando en enclave TEE...", "Executing in TEE enclave...")
               : mode === "SIMULATION"
-                ? "Ejecutar Simulacro Seguro en TEE"
-                : "Activar Emergencia REAL"}
+                ? t("Ejecutar Simulacro Seguro en TEE", "Run Safe Drill in TEE")
+                : t("Activar Emergencia REAL", "Trigger REAL Emergency")}
           </button>
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-3">
             <span className="text-[11px] text-slate-400">
               {overview?.activePolicy
-                ? "Política delegada activa en TEE"
-                : "Sin política firmada aún"}
+                ? t("Política delegada activa en TEE", "Delegated policy active in TEE")
+                : t("Sin política firmada aún", "No policy signed yet")}
             </span>
             <button
               type="button"
@@ -234,10 +243,10 @@ export default function VaultHomePage() {
             >
               <FileCheck2 className="h-3.5 w-3.5 text-teal-400" />
               {busyAction === "policy"
-                ? "Firmando..."
+                ? t("Firmando...", "Signing...")
                 : overview?.activePolicy
-                  ? "Actualizar Política"
-                  : "Firmar Política TEE"}
+                  ? t("Actualizar Política", "Update Policy")
+                  : t("Firmar Política TEE", "Sign TEE Policy")}
             </button>
           </div>
 
@@ -272,10 +281,13 @@ export default function VaultHomePage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Ecosistema · Mis Espacios
+                  {t("Ecosistema · Mis Espacios", "Ecosystem · My Spaces")}
                 </h2>
                 <p className="text-xs text-slate-300">
-                  Familia, Vecinos, Clubes/DAOs y Protección con QR
+                  {t(
+                    "Protección, Familia, Vecinos, Clubes/DAOs y Empresas",
+                    "Protection, Family, Neighbors, Clubs/DAOs & Enterprise"
+                  )}
                 </p>
               </div>
             </div>
@@ -292,10 +304,13 @@ export default function VaultHomePage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Acompáñame (Trayecto Seguro)
+                  {t("Acompáñame (Trayecto Seguro)", "Accompany Me (Safe Journey)")}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Temporizador 15/30/60 min con escalamiento automático
+                  {t(
+                    "Temporizador 15/30/60 min con escalamiento automático",
+                    "15/30/60 min timer with automatic escalation"
+                  )}
                 </p>
               </div>
             </div>
@@ -312,12 +327,12 @@ export default function VaultHomePage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Círculo de Confianza
+                  {t("Círculo de Confianza", "Trusted Circle")}
                 </h2>
                 <p className="text-xs text-slate-400">
                   {profile
-                    ? `${profile.verifiedContactsCount} de 5 guardianas verificadas (T3 Verify)`
-                    : "Gestiona tus contactos autorizados"}
+                    ? `${profile.verifiedContactsCount} ${t("de 5 guardianas verificadas (T3 Verify)", "of 5 verified guardians (T3 Verify)")}`
+                    : t("Gestiona tus contactos autorizados", "Manage your authorized contacts")}
                 </p>
               </div>
             </div>
@@ -334,10 +349,13 @@ export default function VaultHomePage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Bóveda Forense E2EE
+                  {t("Bóveda Forense E2EE", "E2EE Forensic Vault")}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Audio y foto cifrados en RAM + sello Merkle TEE
+                  {t(
+                    "Audio y foto cifrados en RAM + sello Merkle TEE",
+                    "In-RAM encrypted audio & photo + TEE Merkle seal"
+                  )}
                 </p>
               </div>
             </div>
@@ -354,10 +372,13 @@ export default function VaultHomePage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Simulacro Guiado (2 min)
+                  {t("Simulacro Guiado (2 min)", "Guided Drill (2 min)")}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Recorrido paso a paso para organizaciones y evaluadores
+                  {t(
+                    "Recorrido paso a paso para organizaciones y evaluadores",
+                    "Step-by-step walkthrough for organizations and judges"
+                  )}
                 </p>
               </div>
             </div>
@@ -374,10 +395,13 @@ export default function VaultHomePage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Wallet de Credenciales (VCs)
+                  {t("Wallet de Credenciales (VCs)", "Verifiable Credential Wallet")}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Tus DIDs y credenciales verificables con QR (T3 Verify)
+                  {t(
+                    "Tus DIDs y credenciales verificables con QR (T3 Verify)",
+                    "Your DIDs and QR-verifiable credentials (T3 Verify)"
+                  )}
                 </p>
               </div>
             </div>
@@ -394,10 +418,13 @@ export default function VaultHomePage() {
               </div>
               <div>
                 <h2 className="text-sm font-semibold text-white">
-                  Impacto & Tracción T3
+                  {t("Impacto & Tracción T3", "T3 Impact & Traction")}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  DIDs únicos, invocaciones y créditos verificables
+                  {t(
+                    "DIDs únicos, invocaciones y créditos verificables",
+                    "Unique DIDs, invocations, and verifiable credits"
+                  )}
                 </p>
               </div>
             </div>

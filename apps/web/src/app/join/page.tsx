@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, ShieldCheck, Users } from "lucide-react";
+import { BadgeCheck, CheckCircle2, KeyRound, ShieldCheck, Users } from "lucide-react";
 import type {
   JoinSpacePreviewResponse,
   JoinSpaceResponse,
@@ -12,7 +12,7 @@ import type {
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { apiClient } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n";
-import { getSessionToken } from "@/lib/session";
+import { getSessionToken, saveSession } from "@/lib/session";
 
 function JoinSpaceContent() {
   const { t } = useI18n();
@@ -30,6 +30,9 @@ function JoinSpaceContent() {
   const [preview, setPreview] = useState<JoinSpacePreviewResponse | null>(null);
   const [memberAlias, setMemberAlias] = useState("");
   const [hasActiveSession, setHasActiveSession] = useState(false);
+  const [createAccount, setCreateAccount] = useState(false);
+  const [normalPin, setNormalPin] = useState("");
+  const [duressPin, setDuressPin] = useState("");
   const [joined, setJoined] = useState<JoinSpaceResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,13 +61,45 @@ function JoinSpaceContent() {
 
   async function handleJoin(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+    if (!hasActiveSession && createAccount) {
+      if (!/^\d{4,6}$/.test(normalPin)) {
+        setError(
+          t(
+            "El PIN normal debe tener entre 4 y 6 dígitos numéricos.",
+            "Normal PIN must be 4 to 6 digits."
+          )
+        );
+        return;
+      }
+      if (duressPin && (!/^\d{4,6}$/.test(duressPin) || duressPin === normalPin)) {
+        setError(
+          t(
+            "El PIN de coacción debe tener 4–6 dígitos y ser distinto al PIN normal.",
+            "Duress PIN must be 4–6 digits and different from your normal PIN."
+          )
+        );
+        return;
+      }
+    }
+
+    setSubmitting(true);
     try {
       const res = await apiClient.joinSpace({
         code,
-        memberAlias: memberAlias.trim() || undefined
+        memberAlias: memberAlias.trim() || undefined,
+        ...(hasActiveSession || !createAccount
+          ? {}
+          : {
+              createAccount: true,
+              normalPin,
+              duressPin: duressPin.trim() || undefined
+            })
       });
+      if (res.sessionToken) {
+        saveSession(res.memberDidT3n, res.sessionToken);
+        setHasActiveSession(true);
+      }
       setJoined(res);
     } catch (err) {
       setError(
@@ -158,6 +193,76 @@ function JoinSpaceContent() {
               />
             </div>
 
+            {!hasActiveSession && (
+              <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={createAccount}
+                    onChange={(e) => setCreateAccount(e.target.checked)}
+                    className="mt-0.5 accent-teal-500"
+                  />
+                  <span>
+                    <strong className="flex items-center gap-1 text-white">
+                      <KeyRound className="h-3.5 w-3.5 text-teal-400" />
+                      {t(
+                        "Crear cuenta Cifrate con PIN en este paso (opcional)",
+                        "Create Cifrate PIN account in this step (optional)"
+                      )}
+                    </strong>
+                    <span className="mt-0.5 block text-[11px] text-slate-400">
+                      {t(
+                        "Te permite entrar directo al Espacio, publicar y guardar tu Wallet VC con QR.",
+                        "Lets you enter the Space directly, post, and keep your QR Credential Wallet."
+                      )}
+                    </span>
+                  </span>
+                </label>
+
+                {createAccount && (
+                  <div className="grid grid-cols-1 gap-2 border-t border-slate-800 pt-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-slate-400">
+                        {t("PIN normal (4–6 dígitos)", "Normal PIN (4–6 digits)")}
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        pattern="\d{4,6}"
+                        maxLength={6}
+                        required={createAccount}
+                        value={normalPin}
+                        onChange={(e) =>
+                          setNormalPin(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="••••"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-teal-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-slate-400">
+                        {t(
+                          "PIN coacción (opcional)",
+                          "Duress PIN (optional)"
+                        )}
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={duressPin}
+                        onChange={(e) =>
+                          setDuressPin(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="••••"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-teal-500"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={submitting}
@@ -167,7 +272,9 @@ function JoinSpaceContent() {
                 ? t("Emitiendo credencial T3...", "Issuing T3 credential...")
                 : hasActiveSession
                   ? t("Unirme con mi did:t3n actual", "Join with my active did:t3n")
-                  : t("Crear mi did:t3n y Unirme", "Create my did:t3n & Join")}
+                  : createAccount
+                    ? t("Crear cuenta Cifrate y Unirme", "Create Account & Join")
+                    : t("Crear mi did:t3n y Unirme", "Create my did:t3n & Join")}
             </button>
           </form>
         )}
@@ -221,14 +328,23 @@ function JoinSpaceContent() {
               </div>
             </div>
 
-            {hasActiveSession ? (
-              <Link
-                href={`/vault/spaces?id=${encodeURIComponent(joined.spaceId)}`}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 py-2.5 text-xs font-semibold text-white hover:bg-teal-500"
-              >
-                <ShieldCheck className="h-4 w-4" />{" "}
-                {t("Abrir Espacio en Cifrate", "Open Space in Cifrate")}
-              </Link>
+            {hasActiveSession || joined.accountCreated ? (
+              <div className="space-y-2">
+                <Link
+                  href={`/vault/spaces?id=${encodeURIComponent(joined.spaceId)}`}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 py-2.5 text-xs font-semibold text-white hover:bg-teal-500"
+                >
+                  <ShieldCheck className="h-4 w-4" />{" "}
+                  {t("Abrir Espacio en Cifrate", "Open Space in Cifrate")}
+                </Link>
+                <Link
+                  href="/vault/credentials"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-teal-500/40 bg-slate-950 py-2.5 text-xs font-semibold text-teal-300 hover:bg-slate-800"
+                >
+                  <BadgeCheck className="h-4 w-4" />{" "}
+                  {t("Ver mi Wallet de Credenciales", "View my Credential Wallet")}
+                </Link>
+              </div>
             ) : (
               <Link
                 href="/"

@@ -432,6 +432,9 @@ export interface JoinSpacePreviewResponse {
 export interface JoinSpaceRequest {
   code: string;
   memberAlias?: string;
+  createAccount?: boolean;
+  normalPin?: string;
+  duressPin?: string;
 }
 
 export interface JoinSpaceResponse {
@@ -444,6 +447,8 @@ export interface JoinSpaceResponse {
   vcReceiptId: string;
   aliasLabel: string;
   usedExistingDid: boolean;
+  accountCreated?: boolean;
+  sessionToken?: string | null;
 }
 
 export interface CreateSpacePostRequest {
