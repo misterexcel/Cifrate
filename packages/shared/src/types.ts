@@ -333,6 +333,8 @@ export type SpacePostType =
   | "POLL"
   | "WHISTLEBLOW";
 
+export type WhistleblowCaseStatus = "RECEIVED" | "IN_REVIEW" | "RESOLVED";
+
 export interface SpaceSummaryDto {
   id: string;
   spaceDidT3n: string | null;
@@ -380,6 +382,9 @@ export interface SpacePostDto {
   myVote?: string | null;
   isAnonymous?: boolean;
   isConfidential?: boolean;
+  caseStatus?: WhistleblowCaseStatus | null;
+  resolutionNote?: string | null;
+  caseUpdatedAt?: string | null;
   t3ReceiptId: string | null;
   merkleRoot: string | null;
   createdAt: string;
@@ -517,4 +522,19 @@ export interface PushTestResponse {
   sent: number;
   failed: number;
   mode: "live" | "unconfigured";
+}
+
+export interface UpdateSpaceRequest {
+  name?: string;
+  description?: string | null;
+  maxMembers?: number;
+}
+
+export interface TransferSpaceOwnerRequest {
+  targetMemberId: string;
+}
+
+export interface UpdateWhistleblowCaseRequest {
+  caseStatus: WhistleblowCaseStatus;
+  resolutionNote?: string;
 }

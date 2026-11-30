@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRightLeft,
   Check,
   CheckCircle2,
   Copy,
@@ -15,6 +16,8 @@ import {
   MessageCircle,
   Plus,
   QrCode,
+  Search,
+  Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -27,9 +30,11 @@ import type {
   CreateSpaceInviteResponse,
   SpaceDetailResponse,
   SpaceMemberDto,
+  SpacePostDto,
   SpacePostType,
   SpaceSummaryDto,
-  SpaceType
+  SpaceType,
+  WhistleblowCaseStatus
 } from "@cifrate/shared";
 import { QrCodeBox } from "@/components/QrCodeBox";
 import { QuickExitBar } from "@/components/QuickExitBar";
@@ -110,6 +115,26 @@ function SpacesContent() {
   const [pollOptionsText, setPollOptionsText] = useState("A favor\nEn contra");
   const [isAnonymous, setIsAnonymous] = useState(true);
 
+  // Administración OWNER
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editMaxMembers, setEditMaxMembers] = useState<number>(15);
+  const [transferTargetId, setTransferTargetId] = useState("");
+  const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
+
+  // Bandeja de Casos WHISTLEBLOW
+  const [openCaseId, setOpenCaseId] = useState<string | null>(null);
+  const [caseStatusDraft, setCaseStatusDraft] =
+    useState<WhistleblowCaseStatus>("IN_REVIEW");
+  const [caseNoteDraft, setCaseNoteDraft] = useState("");
+
+  // Buscador de Miembros
+  const [memberQuery, setMemberQuery] = useState("");
+  const [memberRoleFilter, setMemberRoleFilter] = useState<
+    "ALL" | "ADMINS" | "MEMBERS"
+  >("ALL");
+
   const loadSpaces = useCallback(
     async (preferId?: string) => {
       setLoadingList(true);
@@ -148,6 +173,11 @@ function SpacesContent() {
     try {
       const res = await apiClient.getSpaceDetail(spaceId);
       setDetail(res);
+      setEditName(res.space.name);
+      setEditDesc(res.space.description ?? "");
+      setEditMaxMembers(res.space.maxMembers);
+      setDeleteConfirmStep(false);
+      setOpenCaseId(null);
       const t = res.space.type;
       setPostType(
         t === "FAMILY"
@@ -335,6 +365,128 @@ function SpacesContent() {
     }
   }
 
+  async function handleSaveSpaceSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await apiClient.updateSpace(detail.space.id, {
+        name: editName.trim(),
+        description: editDesc.trim() ? editDesc.trim() : null,
+        maxMembers: editMaxMembers
+      });
+      setFeedback(`Configuración de "${updated.name}" guardada.`);
+      await Promise.all([
+        loadSpaces(detail.space.id),
+        loadDetail(detail.space.id)
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo actualizar el espacio"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTransferOwner() {
+    if (!detail || !transferTargetId) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.transferSpaceOwner(detail.space.id, {
+        targetMemberId: transferTargetId
+      });
+      setTransferTargetId("");
+      setAdminOpen(false);
+      setFeedback("Propiedad (OWNER) transferida correctamente.");
+      await Promise.all([
+        loadSpaces(detail.space.id),
+        loadDetail(detail.space.id)
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo transferir la propiedad"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteSpace() {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.deleteSpace(detail.space.id);
+      setAdminOpen(false);
+      setDeleteConfirmStep(false);
+      setDetail(null);
+      setSelectedId("");
+      setFeedback("Espacio eliminado permanentemente.");
+      await loadSpaces();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo eliminar el espacio"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRevokeInvite(inviteId: string) {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiClient.revokeSpaceInvite(detail.space.id, inviteId);
+      setFeedback("Invitación / QR revocado.");
+      await loadDetail(detail.space.id);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo revocar la invitación"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleOpenCaseEditor(post: SpacePostDto) {
+    if (openCaseId === post.id) {
+      setOpenCaseId(null);
+      return;
+    }
+    setOpenCaseId(post.id);
+    setCaseStatusDraft(post.caseStatus ?? "RECEIVED");
+    setCaseNoteDraft(post.resolutionNote ?? "");
+  }
+
+  async function handleSaveCase(postId: string) {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.updateWhistleblowCase(detail.space.id, postId, {
+        caseStatus: caseStatusDraft,
+        resolutionNote: caseNoteDraft.trim() || undefined
+      });
+      setOpenCaseId(null);
+      setFeedback("Estado del caso confidencial sellado en TEE.");
+      await loadDetail(detail.space.id);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo actualizar el caso"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function getInviteFullUrl(invite: CreateSpaceInviteResponse): string {
     if (typeof window === "undefined") return invite.invitePath;
     return `${window.location.origin}${invite.invitePath}`;
@@ -504,19 +656,192 @@ function SpacesContent() {
         {detail && (
           <>
             {/* Franja DID Soberano del Espacio */}
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5 text-[11px]">
-              <div className="flex items-center justify-between gap-2">
+            <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-3 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-teal-300">
                   <Fingerprint className="h-3.5 w-3.5" />
                   DID Soberano del Espacio (Emisor VC)
                 </span>
-                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
-                  Rol: {detail.space.myRole}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+                    Rol: {detail.space.myRole}
+                  </span>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => setAdminOpen((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                        adminOpen
+                          ? "border-teal-400 bg-teal-500/20 text-teal-200"
+                          : "border-slate-700 bg-slate-800 text-slate-200 hover:border-teal-500/50"
+                      }`}
+                    >
+                      <Settings className="h-3 w-3" />
+                      Administrar Espacio
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="mt-1 truncate font-mono text-[10px] text-sky-300">
+              <p className="truncate font-mono text-[10px] text-sky-300">
                 {detail.space.spaceDidT3n ?? "Pendiente de provisión T3N"}
               </p>
+
+              {isOwner && adminOpen && (
+                <div className="space-y-4 border-t border-slate-800 pt-3">
+                  <form
+                    onSubmit={(e) => void handleSaveSpaceSettings(e)}
+                    className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950 p-3"
+                  >
+                    <h3 className="text-xs font-bold text-white">
+                      Configuración del Espacio (OWNER)
+                    </h3>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={60}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        placeholder="Nombre del espacio"
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-teal-500 sm:col-span-2"
+                      />
+                      <input
+                        type="number"
+                        min={Math.max(2, detail.members.length)}
+                        max={
+                          detail.space.type === "PROTECTION"
+                            ? 5
+                            : detail.space.type === "FAMILY"
+                              ? 15
+                              : detail.space.type === "NEIGHBORS"
+                                ? 100
+                                : detail.space.type === "CLUB_DAO"
+                                  ? 250
+                                  : 500
+                        }
+                        value={editMaxMembers}
+                        onChange={(e) =>
+                          setEditMaxMembers(Number(e.target.value))
+                        }
+                        aria-label="Cupo máximo de miembros"
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-teal-500"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={240}
+                      value={editDesc}
+                      onChange={(e) => setEditDesc(e.target.value)}
+                      placeholder="Descripción pública o propósito (opcional)"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-teal-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50"
+                    >
+                      Guardar cambios
+                    </button>
+                  </form>
+
+                  {/* Transferencia de Propiedad */}
+                  {(() => {
+                    const eligibleAdmins = detail.members.filter(
+                      (m) => m.role === "ADMIN" && Boolean(m.userId)
+                    );
+                    return (
+                      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
+                        <h3 className="flex items-center gap-1.5 text-xs font-bold text-white">
+                          <ArrowRightLeft className="h-3.5 w-3.5 text-indigo-400" />
+                          Transferir Propiedad (OWNER)
+                        </h3>
+                        {eligibleAdmins.length === 0 ? (
+                          <p className="text-[11px] text-slate-400">
+                            Para transferir la propiedad, primero promueve a{" "}
+                            <strong className="text-slate-200">ADMIN</strong> a
+                            un miembro con cuenta Cifrate activa.
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={transferTargetId}
+                              onChange={(e) =>
+                                setTransferTargetId(e.target.value)
+                              }
+                              className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                            >
+                              <option value="">
+                                Selecciona un ADMIN receptor...
+                              </option>
+                              {eligibleAdmins.map((adm) => (
+                                <option key={adm.id} value={adm.id}>
+                                  {adm.aliasLabel} (
+                                  {adm.memberDidT3n.slice(0, 14)}...)
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              disabled={busy || !transferTargetId}
+                              onClick={() => void handleTransferOwner()}
+                              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                            >
+                              Transferir OWNER
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Zona de Eliminación */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/20 p-3">
+                    {detail.space.type === "PROTECTION" ? (
+                      <p className="text-[11px] text-slate-300">
+                        El Espacio de Protección principal no puede eliminarse
+                        porque resguarda tu Círculo de Confianza.
+                      </p>
+                    ) : !deleteConfirmStep ? (
+                      <>
+                        <span className="text-[11px] text-rose-200">
+                          Eliminar permanentemente este espacio y sus registros.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmStep(true)}
+                          className="rounded-lg border border-rose-500/50 bg-rose-950 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-900"
+                        >
+                          Eliminar Espacio
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[11px] font-bold text-rose-200">
+                          ¿Confirmas eliminación definitiva?
+                        </span>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmStep(false)}
+                            className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDeleteSpace()}
+                            className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+                          >
+                            Confirmar eliminación
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* Invitaciones + QR */}
@@ -603,6 +928,36 @@ function SpacesContent() {
                         )}
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {detail.invites.length > 0 && (
+                  <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Invitaciones / QR activos ({detail.invites.length})
+                    </span>
+                    {detail.invites.map((inv) => (
+                      <div
+                        key={inv.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[11px]"
+                      >
+                        <div className="min-w-0 text-slate-300">
+                          <span className="font-mono font-semibold text-teal-300">
+                            {inv.usesCount}/{inv.maxUses} usos
+                          </span>{" "}
+                          · vence{" "}
+                          {new Date(inv.expiresAt).toLocaleDateString("es-CL")}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRevokeInvite(inv.id)}
+                          className="shrink-0 rounded-md border border-rose-500/40 bg-rose-950/30 px-2 py-0.5 text-[10px] font-semibold text-rose-200 hover:bg-rose-900/50"
+                        >
+                          Revocar QR
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
@@ -898,6 +1253,86 @@ function SpacesContent() {
                           </span>
                         )}
                       </div>
+
+                      {post.type === "WHISTLEBLOW" && (
+                        <div className="space-y-2 rounded-xl border border-indigo-500/30 bg-slate-950/80 p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                post.caseStatus === "RESOLVED"
+                                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                                  : post.caseStatus === "IN_REVIEW"
+                                    ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                                    : "border-sky-500/40 bg-sky-500/15 text-sky-300"
+                              }`}
+                            >
+                              {post.caseStatus === "RESOLVED"
+                                ? "CASO RESUELTO"
+                                : post.caseStatus === "IN_REVIEW"
+                                  ? "EN REVISIÓN"
+                                  : "RECIBIDA"}
+                            </span>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCaseEditor(post)}
+                                className="rounded-lg border border-indigo-500/40 bg-indigo-950/60 px-2 py-0.5 text-[10px] font-semibold text-indigo-200 hover:bg-indigo-900/60"
+                              >
+                                {openCaseId === post.id
+                                  ? "Cerrar gestión"
+                                  : "Gestionar caso"}
+                              </button>
+                            )}
+                          </div>
+
+                          {post.resolutionNote && (
+                            <p className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-[11px] text-slate-200">
+                              <strong className="text-indigo-300">
+                                Nota de Cumplimiento:
+                              </strong>{" "}
+                              {post.resolutionNote}
+                            </p>
+                          )}
+
+                          {isAdmin && openCaseId === post.id && (
+                            <div className="space-y-2 border-t border-slate-800 pt-2">
+                              <select
+                                value={caseStatusDraft}
+                                onChange={(e) =>
+                                  setCaseStatusDraft(
+                                    e.target.value as WhistleblowCaseStatus
+                                  )
+                                }
+                                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none"
+                              >
+                                <option value="RECEIVED">Recibida</option>
+                                <option value="IN_REVIEW">
+                                  En revisión / Investigación
+                                </option>
+                                <option value="RESOLVED">Resuelta</option>
+                              </select>
+                              <textarea
+                                rows={2}
+                                maxLength={1000}
+                                value={caseNoteDraft}
+                                onChange={(e) =>
+                                  setCaseNoteDraft(e.target.value)
+                                }
+                                placeholder="Nota interna / resolución confidencial (visible al comité y al denunciante si no fue anónimo)..."
+                                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-indigo-500"
+                              />
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleSaveCase(post.id)}
+                                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                              >
+                                Guardar estado en TEE
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -906,13 +1341,71 @@ function SpacesContent() {
 
             {/* Miembros Verificados */}
             <section className="space-y-2.5">
-              <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                <Users className="h-3.5 w-3.5" />
-                Miembros Verificados ({detail.members.length}/
-                {detail.space.maxMembers})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <Users className="h-3.5 w-3.5" />
+                  Miembros Verificados ({detail.members.length}/
+                  {detail.space.maxMembers})
+                </h2>
 
-              {detail.members.map((member) => (
+                <div className="flex items-center gap-1">
+                  {(["ALL", "ADMINS", "MEMBERS"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setMemberRoleFilter(tab)}
+                      className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                        memberRoleFilter === tab
+                          ? "bg-teal-600 text-white"
+                          : "bg-slate-900 text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {tab === "ALL"
+                        ? "Todos"
+                        : tab === "ADMINS"
+                          ? "Admins"
+                          : "Miembros"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {detail.members.length > 1 && (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500" />
+                  <input
+                    type="text"
+                    value={memberQuery}
+                    onChange={(e) => setMemberQuery(e.target.value)}
+                    placeholder="Buscar por alias, did:t3n o credencial VC..."
+                    className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-8 pr-3 text-xs text-white outline-none focus:border-teal-500"
+                  />
+                </div>
+              )}
+
+              {detail.members
+                .filter((member) => {
+                  if (
+                    memberRoleFilter === "ADMINS" &&
+                    member.role === "MEMBER"
+                  ) {
+                    return false;
+                  }
+                  if (
+                    memberRoleFilter === "MEMBERS" &&
+                    member.role !== "MEMBER"
+                  ) {
+                    return false;
+                  }
+                  const q = memberQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    member.aliasLabel.toLowerCase().includes(q) ||
+                    member.memberDidT3n.toLowerCase().includes(q) ||
+                    member.vcRoleLabel.toLowerCase().includes(q)
+                  );
+                })
+                .map((member) => (
                 <div
                   key={member.id}
                   className="flex items-start justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900 p-3 text-xs"

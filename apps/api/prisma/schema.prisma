@@ -61,6 +61,12 @@ enum SpacePostType {
   WHISTLEBLOW
 }
 
+enum WhistleblowStatus {
+  RECEIVED
+  IN_REVIEW
+  RESOLVED
+}
+
 model User {
   id                String           @id @default(cuid())
   didT3n            String           @unique
@@ -248,8 +254,11 @@ model SpacePost {
   body           String
   pollOptions    String[]      @default([])
   votesJson      String?
-  isAnonymous    Boolean       @default(false)
-  isConfidential Boolean       @default(false)
+  isAnonymous    Boolean            @default(false)
+  isConfidential Boolean            @default(false)
+  caseStatus     WhistleblowStatus?
+  resolutionNote String?
+  caseUpdatedAt  DateTime?
   t3ReceiptId    String?
   merkleRoot     String?
   createdAt      DateTime      @default(now())

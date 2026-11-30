@@ -40,6 +40,7 @@ import type {
   SpaceSummaryDto,
   StartJourneyRequest,
   T3MetricsResponse,
+  TransferSpaceOwnerRequest,
   TriggerEmergencyRequest,
   TrustedContactDto,
   UnlockRequest,
@@ -47,6 +48,8 @@ import type {
   UpdateCamouflageRequest,
   UpdateContactPhoneRequest,
   UpdateSpaceMemberRoleRequest,
+  UpdateSpaceRequest,
+  UpdateWhistleblowCaseRequest,
   UserProfileResponse,
   VerifyCredentialResponse,
   VerifyEvidenceResponse,
@@ -480,6 +483,68 @@ export const apiClient = {
     return requestJson<PushTestResponse>(
       "/api/push/test",
       { method: "POST" },
+      true
+    );
+  },
+
+  updateSpace(
+    spaceId: string,
+    body: UpdateSpaceRequest
+  ): Promise<SpaceSummaryDto> {
+    return requestJson<SpaceSummaryDto>(
+      `/api/spaces/${encodeURIComponent(spaceId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  deleteSpace(spaceId: string): Promise<{ deleted: boolean; spaceId: string }> {
+    return requestJson<{ deleted: boolean; spaceId: string }>(
+      `/api/spaces/${encodeURIComponent(spaceId)}`,
+      { method: "DELETE" },
+      true
+    );
+  },
+
+  transferSpaceOwner(
+    spaceId: string,
+    body: TransferSpaceOwnerRequest
+  ): Promise<{ transferred: boolean; newOwnerUserId: string }> {
+    return requestJson<{ transferred: boolean; newOwnerUserId: string }>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/transfer-owner`,
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  revokeSpaceInvite(
+    spaceId: string,
+    inviteId: string
+  ): Promise<{ revoked: boolean; inviteId: string }> {
+    return requestJson<{ revoked: boolean; inviteId: string }>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/invites/${encodeURIComponent(inviteId)}`,
+      { method: "DELETE" },
+      true
+    );
+  },
+
+  updateWhistleblowCase(
+    spaceId: string,
+    postId: string,
+    body: UpdateWhistleblowCaseRequest
+  ): Promise<SpacePostDto> {
+    return requestJson<SpacePostDto>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/posts/${encodeURIComponent(postId)}/case`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body)
+      },
       true
     );
   }
