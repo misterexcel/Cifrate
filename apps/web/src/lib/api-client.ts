@@ -25,10 +25,14 @@ import type {
   LinkGoogleRequest,
   LinkGoogleResponse,
   MyCredentialsResponse,
+  PushPublicKeyResponse,
+  PushStatusResponse,
+  PushTestResponse,
   RegisterDidRequest,
   RegisterDidResponse,
   SafeJourneyDto,
   SavePolicyRequest,
+  SavePushSubscriptionRequest,
   SealEvidenceRequest,
   SpaceDetailResponse,
   SpaceMemberDto,
@@ -439,6 +443,44 @@ export const apiClient = {
     if (params.spaceDid?.trim()) query.set("spaceDid", params.spaceDid.trim());
     return requestJson<VerifyCredentialResponse>(
       `/api/spaces/verify-credential?${query.toString()}`
+    );
+  },
+
+  getPushPublicKey(): Promise<PushPublicKeyResponse> {
+    return requestJson<PushPublicKeyResponse>("/api/push/public-key");
+  },
+
+  getPushStatus(): Promise<PushStatusResponse> {
+    return requestJson<PushStatusResponse>("/api/push/status", {}, true);
+  },
+
+  subscribePush(body: SavePushSubscriptionRequest): Promise<PushStatusResponse> {
+    return requestJson<PushStatusResponse>(
+      "/api/push/subscribe",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  unsubscribePush(endpoint?: string): Promise<PushStatusResponse> {
+    return requestJson<PushStatusResponse>(
+      "/api/push/subscribe",
+      {
+        method: "DELETE",
+        body: JSON.stringify(endpoint ? { endpoint } : {})
+      },
+      true
+    );
+  },
+
+  sendTestPush(): Promise<PushTestResponse> {
+    return requestJson<PushTestResponse>(
+      "/api/push/test",
+      { method: "POST" },
+      true
     );
   }
 };

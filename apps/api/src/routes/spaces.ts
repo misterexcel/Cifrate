@@ -20,6 +20,7 @@ import type {
 import { optionalAuth, requireAuth } from "../lib/auth-guard.js";
 import { sha256Hex } from "../lib/crypto.js";
 import { prisma } from "../lib/prisma.js";
+import { sendPushToUsers } from "../lib/push.js";
 import { getT3Gateway } from "../t3/index.js";
 
 const SPACE_TEMPLATES: Record<
@@ -1149,6 +1150,39 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
 
       return created;
     });
+
+    if (bParsed.data.type === "WHISTLEBLOW") {
+      const adminUserIds = found.space.members
+        .filter(
+          (m) =>
+            m.status === "VERIFIED" &&
+            (m.role === "OWNER" || m.role === "ADMIN") &&
+            m.userId &&
+            m.userId !== auth.userId
+        )
+        .map((m) => m.userId as string);
+      void sendPushToUsers(adminUserIds, {
+        title: "Cifrate · Aviso confidencial",
+        body: "Se recibió un nuevo reporte confidencial en tu canal de cumplimiento.",
+        url: `/vault/spaces?id=${encodeURIComponent(found.space.id)}`,
+        tag: `cifrate-whistle-${found.space.id}`
+      });
+    } else if (
+      bParsed.data.type === "COMMUNITY_ALERT" ||
+      bParsed.data.type === "CHECKIN"
+    ) {
+      const memberUserIds = found.space.members
+        .filter(
+          (m) => m.status === "VERIFIED" && m.userId && m.userId !== auth.userId
+        )
+        .map((m) => m.userId as string);
+      void sendPushToUsers(memberUserIds, {
+        title: `Cifrate · ${found.space.name}`,
+        body: bParsed.data.title.slice(0, 100),
+        url: `/vault/spaces?id=${encodeURIComponent(found.space.id)}`,
+        tag: `cifrate-space-${found.space.id}`
+      });
+    }
 
     return reply.code(201).send(toPostDto(post, auth.didT3n));
   });

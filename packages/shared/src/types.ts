@@ -493,3 +493,28 @@ export interface VerifyCredentialResponse {
   spaceResolved?: boolean;
   activeMembersCount?: number;
 }
+
+export interface PushPublicKeyResponse {
+  enabled: boolean;
+  publicKey: string | null;
+}
+
+export interface SavePushSubscriptionRequest {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+}
+
+export interface PushStatusResponse {
+  enabled: boolean;
+  subscribedCount: number;
+}
+
+export interface PushTestResponse {
+  sent: number;
+  failed: number;
+  mode: "live" | "unconfigured";
+}

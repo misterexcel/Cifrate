@@ -21,7 +21,10 @@ const envSchema = z
     WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
     WHATSAPP_API_VERSION: z.string().default("v21.0"),
     WHATSAPP_TEMPLATE_NAME: z.string().optional().default(""),
-    EVIDENCE_STORAGE_DIR: z.string().default("./.evidence_blobs")
+    EVIDENCE_STORAGE_DIR: z.string().default("./.evidence_blobs"),
+    VAPID_PUBLIC_KEY: z.string().optional().default(""),
+    VAPID_PRIVATE_KEY: z.string().optional().default(""),
+    VAPID_SUBJECT: z.string().optional().default("mailto:seguridad@cifrate.app")
   })
   .superRefine((data, ctx) => {
     if (data.T3_MODE === "live" && !data.T3N_API_KEY.trim()) {
