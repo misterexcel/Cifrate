@@ -261,7 +261,20 @@ export interface EvidenceRecordDto {
   t3MapKey: string;
   merkleRoot: string | null;
   t3Timestamp: string | null;
+  hasStoredBlob?: boolean;
+  ivBase64?: string | null;
+  byteLength?: number | null;
   createdAt: string;
+}
+
+export interface EvidenceBlobResponse {
+  id: string;
+  evidenceType: EvidenceType;
+  ciphertextBase64: string;
+  ivBase64: string | null;
+  ciphertextHashSha256: string;
+  cipherAlgorithm: string;
+  byteLength: number;
 }
 
 export interface VerifyEvidenceResponse {

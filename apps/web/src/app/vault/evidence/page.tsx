@@ -15,7 +15,9 @@ import {
   NotebookPen,
   Printer,
   ShieldCheck,
-  Square
+  Square,
+  Trash2,
+  Unlock
 } from "lucide-react";
 import type { EvidenceRecordDto, EvidenceType, ExecutionMode } from "@cifrate/shared";
 import { QuickExitBar } from "@/components/QuickExitBar";
@@ -31,7 +33,12 @@ import {
   isNativePlatform,
   vibrateSilently
 } from "@/lib/native-bridge";
-import { encryptBufferAesGcm } from "@/lib/web-crypto";
+import {
+  base64ToBytes,
+  computeSha256Hex,
+  decryptBufferAesGcm,
+  encryptBufferAesGcm
+} from "@/lib/web-crypto";
 
 const INCIDENT_CATEGORIES = [
   "Acoso / Hostigamiento",
@@ -68,6 +75,23 @@ export default function EvidenceVaultPage() {
   );
   const [incidentLocation, setIncidentLocation] = useState("");
   const [incidentNarrative, setIncidentNarrative] = useState("");
+
+  // Descifrado pericial local en RAM
+  const [decryptOpen, setDecryptOpen] = useState(false);
+  const [decryptEvidenceId, setDecryptEvidenceId] = useState("");
+  const [decryptEvidenceType, setDecryptEvidenceType] =
+    useState<EvidenceType>("DOCUMENT");
+  const [decryptKeyB64, setDecryptKeyB64] = useState("");
+  const [decryptIvB64, setDecryptIvB64] = useState("");
+  const [localEncBase64, setLocalEncBase64] = useState<string | null>(null);
+  const [localEncName, setLocalEncName] = useState<string | null>(null);
+  const [decryptBusy, setDecryptBusy] = useState(false);
+  const [decryptedMediaUrl, setDecryptedMediaUrl] = useState<string | null>(
+    null
+  );
+  const [decryptedMediaType, setDecryptedMediaType] =
+    useState<EvidenceType | null>(null);
+  const [decryptedText, setDecryptedText] = useState<string | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
@@ -256,22 +280,187 @@ export default function EvidenceVaultPage() {
     }
   }
 
+  function clearDecryptedFromRam() {
+    if (decryptedMediaUrl) {
+      URL.revokeObjectURL(decryptedMediaUrl);
+    }
+    setDecryptedMediaUrl(null);
+    setDecryptedMediaType(null);
+    setDecryptedText(null);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (decryptedMediaUrl) {
+        URL.revokeObjectURL(decryptedMediaUrl);
+      }
+    };
+  }, [decryptedMediaUrl]);
+
   function handleDownloadJson(item: EvidenceRecordDto) {
     downloadForensicCertificateJson(item, {
       localKeyBase64: localKeys[item.id],
-      localIvBase64: localIvs[item.id]
+      localIvBase64: item.ivBase64 ?? localIvs[item.id]
     });
   }
 
   function handleOpenPdf(item: EvidenceRecordDto) {
     const opened = openPrintableForensicPdf(item, {
       localKeyBase64: localKeys[item.id],
-      localIvBase64: localIvs[item.id]
+      localIvBase64: item.ivBase64 ?? localIvs[item.id]
     });
     if (!opened) {
       setError(
         "Tu navegador bloqueó la ventana de impresión. Permite popups o descarga el certificado JSON."
       );
+    }
+  }
+
+  async function handleDownloadEnc(item: EvidenceRecordDto) {
+    setError(null);
+    setBusy(true);
+    try {
+      const blobRes = await apiClient.getEvidenceBlob(item.id);
+      const cipherBytes = base64ToBytes(blobRes.ciphertextBase64);
+      const actualSha = await computeSha256Hex(cipherBytes);
+      if (actualSha !== blobRes.ciphertextHashSha256.toLowerCase()) {
+        throw new Error("Integridad SHA-256 no coincide al descargar .enc");
+      }
+      const copy = new Uint8Array(cipherBytes);
+      const blob = new Blob([copy.buffer], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `cifrate-evidencia-${item.id.slice(0, 8)}.enc`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback("Paquete cifrado .enc descargado e íntegro (SHA-256 verificado).");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo descargar el archivo .enc"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openDecryptForItem(item: EvidenceRecordDto) {
+    clearDecryptedFromRam();
+    setDecryptEvidenceId(item.id);
+    setDecryptEvidenceType(item.evidenceType);
+    setDecryptKeyB64(localKeys[item.id] ?? "");
+    setDecryptIvB64(item.ivBase64 ?? localIvs[item.id] ?? "");
+    setLocalEncBase64(null);
+    setLocalEncName(null);
+    setDecryptOpen(true);
+  }
+
+  async function handleLoadCertIntoDecrypt(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    try {
+      const parsed = JSON.parse(await file.text()) as {
+        evidenceId?: string;
+        evidenceType?: EvidenceType;
+        localAes256KeyBase64?: string;
+        localIvBase64?: string;
+      };
+      if (parsed.evidenceId) setDecryptEvidenceId(parsed.evidenceId);
+      if (parsed.evidenceType) setDecryptEvidenceType(parsed.evidenceType);
+      if (
+        parsed.localAes256KeyBase64 &&
+        !parsed.localAes256KeyBase64.startsWith("GUARDADA_")
+      ) {
+        setDecryptKeyB64(parsed.localAes256KeyBase64);
+      }
+      if (parsed.localIvBase64 && !parsed.localIvBase64.startsWith("GUARDADO_")) {
+        setDecryptIvB64(parsed.localIvBase64);
+      }
+      setFeedback(`Datos cargados desde ${file.name}.`);
+    } catch {
+      setError("No se pudo leer el certificado JSON.");
+    }
+  }
+
+  async function handleLoadLocalEnc(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    setLocalEncBase64(btoa(binary));
+    setLocalEncName(file.name);
+  }
+
+  async function handleDecryptNow(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    clearDecryptedFromRam();
+    if (!decryptKeyB64.trim() || !decryptIvB64.trim()) {
+      setError("Necesitas la llave AES-256 (Base64) y el IV para descifrar.");
+      return;
+    }
+
+    setDecryptBusy(true);
+    try {
+      let ciphertextBase64 = localEncBase64;
+      let resolvedType = decryptEvidenceType;
+
+      if (!ciphertextBase64) {
+        if (!decryptEvidenceId.trim()) {
+          throw new Error(
+            "Selecciona una evidencia de la lista o carga un archivo .enc local."
+          );
+        }
+        const blobRes = await apiClient.getEvidenceBlob(decryptEvidenceId.trim());
+        ciphertextBase64 = blobRes.ciphertextBase64;
+        resolvedType = blobRes.evidenceType;
+      }
+
+      const plainBytes = await decryptBufferAesGcm({
+        ciphertextBase64,
+        ivBase64: decryptIvB64.trim(),
+        keyBase64: decryptKeyB64.trim()
+      });
+
+      const plainCopy = new Uint8Array(plainBytes);
+      try {
+        if (resolvedType === "DOCUMENT") {
+          const decoded = new TextDecoder().decode(plainCopy);
+          try {
+            const parsed = JSON.parse(decoded) as Record<string, unknown>;
+            setDecryptedText(JSON.stringify(parsed, null, 2));
+          } catch {
+            setDecryptedText(decoded);
+          }
+          setDecryptedMediaType("DOCUMENT");
+        } else {
+          const mime =
+            resolvedType === "AUDIO" ? "audio/webm" : "image/jpeg";
+          const url = URL.createObjectURL(
+            new Blob([plainCopy.buffer], { type: mime })
+          );
+          setDecryptedMediaUrl(url);
+          setDecryptedMediaType(resolvedType);
+        }
+      } finally {
+        plainBytes.fill(0);
+        plainCopy.fill(0);
+      }
+    } catch {
+      setError(
+        "No se pudo descifrar en RAM. Verifica que la llave AES-256, el IV y el archivo .enc correspondan."
+      );
+    } finally {
+      setDecryptBusy(false);
     }
   }
 
@@ -525,6 +714,20 @@ export default function EvidenceVaultPage() {
                     >
                       <Printer className="h-3 w-3" /> PDF
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadEnc(item)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-sky-300 hover:bg-slate-700"
+                    >
+                      <Download className="h-3 w-3" /> .enc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDecryptForItem(item)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-950/50 px-2 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-900/50"
+                    >
+                      <Unlock className="h-3 w-3" /> Descifrar
+                    </button>
                     <Link
                       href={`/verify?hash=${encodeURIComponent(item.ciphertextHashSha256)}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-950/40 px-2 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-900/50"
@@ -543,6 +746,105 @@ export default function EvidenceVaultPage() {
                 )}
               </div>
             ))
+          )}
+        </section>
+
+        <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <button
+            type="button"
+            onClick={() => setDecryptOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between text-xs font-bold text-indigo-300"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Unlock className="h-4 w-4" />
+              Descifrado Pericial Local (100% en RAM)
+            </span>
+            <span className="text-[11px] text-slate-400">
+              {decryptOpen ? "Ocultar" : "Abrir herramienta"}
+            </span>
+          </button>
+
+          {decryptOpen && (
+            <form
+              onSubmit={(e) => void handleDecryptNow(e)}
+              className="space-y-2.5 border-t border-slate-800 pt-3 text-xs"
+            >
+              <div className="flex flex-wrap gap-2">
+                <label className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-semibold text-teal-300 hover:border-teal-500">
+                  Cargar Certificado .json
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(e) => void handleLoadCertIntoDecrypt(e)}
+                    className="hidden"
+                  />
+                </label>
+                <label className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-[11px] font-semibold text-sky-300 hover:border-sky-500">
+                  {localEncName ? localEncName : "Cargar .enc local (opcional)"}
+                  <input
+                    type="file"
+                    onChange={(e) => void handleLoadLocalEnc(e)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <input
+                type="text"
+                value={decryptKeyB64}
+                onChange={(e) => setDecryptKeyB64(e.target.value)}
+                placeholder="Llave AES-256 Base64 (del certificado JSON)"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-[11px] text-white outline-none focus:border-indigo-500"
+              />
+              <input
+                type="text"
+                value={decryptIvB64}
+                onChange={(e) => setDecryptIvB64(e.target.value)}
+                placeholder="IV Base64"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-[11px] text-white outline-none focus:border-indigo-500"
+              />
+
+              <button
+                type="submit"
+                disabled={decryptBusy}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                {decryptBusy ? "Descifrando en RAM..." : "Descifrar localmente"}
+              </button>
+
+              {(decryptedText || decryptedMediaUrl) && (
+                <div className="space-y-2 rounded-xl border border-emerald-500/40 bg-slate-950 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-emerald-300">
+                      Contenido descifrado solo en RAM
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearDecryptedFromRam}
+                      className="inline-flex items-center gap-1 rounded bg-rose-950/70 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-900"
+                    >
+                      <Trash2 className="h-3 w-3" /> Limpiar de RAM
+                    </button>
+                  </div>
+                  {decryptedText && (
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-900 p-2 font-mono text-[11px] text-slate-200">
+                      {decryptedText}
+                    </pre>
+                  )}
+                  {decryptedMediaUrl && decryptedMediaType === "AUDIO" && (
+                    <audio controls src={decryptedMediaUrl} className="w-full" />
+                  )}
+                  {decryptedMediaUrl && decryptedMediaType === "IMAGE" && (
+                    <img
+                      src={decryptedMediaUrl}
+                      alt="Evidencia descifrada en RAM"
+                      className="max-h-64 w-full rounded-lg object-contain"
+                    />
+                  )}
+                </div>
+              )}
+            </form>
           )}
         </section>
       </main>

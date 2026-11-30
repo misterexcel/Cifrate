@@ -12,6 +12,7 @@ import type {
   CreateSpaceRequest,
   EmergencyEventDto,
   EmergencyOverviewResponse,
+  EvidenceBlobResponse,
   EvidenceRecordDto,
   GoogleAuthRequest,
   GoogleAuthResponse,
@@ -241,6 +242,14 @@ export const apiClient = {
         method: "POST",
         body: JSON.stringify(body)
       },
+      true
+    );
+  },
+
+  getEvidenceBlob(evidenceId: string): Promise<EvidenceBlobResponse> {
+    return requestJson<EvidenceBlobResponse>(
+      `/api/evidence/${encodeURIComponent(evidenceId)}/blob`,
+      {},
       true
     );
   },

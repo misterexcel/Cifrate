@@ -14,6 +14,48 @@ function bytesToHex(bytes: Uint8Array): string {
     .join("");
 }
 
+export function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64.trim());
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export async function decryptBufferAesGcm(params: {
+  ciphertextBase64: string;
+  ivBase64: string;
+  keyBase64: string;
+}): Promise<Uint8Array> {
+  const rawKey = base64ToBytes(params.keyBase64);
+  const iv = base64ToBytes(params.ivBase64);
+  const cipherBytes = base64ToBytes(params.ciphertextBase64);
+
+  const keyCopy = new Uint8Array(rawKey);
+  const ivCopy = new Uint8Array(iv);
+  const cipherCopy = new Uint8Array(cipherBytes);
+
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      keyCopy.buffer,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["decrypt"]
+    );
+    const plainBuffer = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: ivCopy },
+      key,
+      cipherCopy.buffer
+    );
+    return new Uint8Array(plainBuffer);
+  } finally {
+    rawKey.fill(0);
+    keyCopy.fill(0);
+  }
+}
+
 export interface EncryptedEvidencePackage {
   ciphertextBase64: string;
   ivBase64: string;

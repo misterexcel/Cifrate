@@ -156,6 +156,9 @@ model EvidenceRecord {
   ciphertextHashSha256 String
   cipherAlgorithm      String        @default("AES-256-GCM")
   storageObjectKey     String
+  encryptedBlob        Bytes?        // Blob opaco AES-256-GCM (Zero-Plaintext)
+  ivBase64             String?
+  byteLength           Int?
   t3MapKey             String
   merkleRoot           String?
   t3Timestamp          DateTime?

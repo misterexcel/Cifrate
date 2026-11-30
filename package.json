@@ -16,7 +16,8 @@
     "dev:api": "npm run dev -w @cifrate/api",
     "dev:web": "npm run dev -w @cifrate/web",
     "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev:api\" \"npm run dev:web\"",
-    "typecheck": "npm run typecheck -w @cifrate/shared && npm run typecheck -w @cifrate/api && npm run typecheck -w @cifrate/web"
+    "typecheck": "npm run typecheck -w @cifrate/shared && npm run typecheck -w @cifrate/api && npm run typecheck -w @cifrate/web",
+    "test": "npm run test -w @cifrate/api"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
