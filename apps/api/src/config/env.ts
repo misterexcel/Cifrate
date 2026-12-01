@@ -21,6 +21,7 @@ const envSchema = z
     WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
     WHATSAPP_API_VERSION: z.string().default("v21.0"),
     WHATSAPP_TEMPLATE_NAME: z.string().optional().default(""),
+    WHATSAPP_TEMPLATE_LANG: z.string().optional().default("es"),
     EVIDENCE_STORAGE_DIR: z.string().default("./.evidence_blobs"),
     VAPID_PUBLIC_KEY: z.string().optional().default(""),
     VAPID_PRIVATE_KEY: z.string().optional().default(""),

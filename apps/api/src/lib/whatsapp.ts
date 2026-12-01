@@ -62,49 +62,37 @@ function buildAlertText(params: DispatchWhatsAppAlertParams): {
   return { reasonLabel, proofShort, body };
 }
 
-async function sendViaWhatsAppCloudApi(params: {
-  toDigits: string;
-  ownerAlias: string;
-  reasonLabel: string;
-  proofShort: string;
-  body: string;
-}): Promise<string> {
-  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID.trim();
-  const accessToken = env.WHATSAPP_ACCESS_TOKEN.trim();
-  const templateName = env.WHATSAPP_TEMPLATE_NAME.trim();
-  const url = `https://graph.facebook.com/${env.WHATSAPP_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`;
+let cachedTemplateLang: string | null = null;
 
-  const payload = templateName
-    ? {
-        messaging_product: "whatsapp",
-        to: params.toDigits,
-        type: "template",
-        template: {
-          name: templateName,
-          language: { code: "es" },
-          components: [
-            {
-              type: "body",
-              parameters: [
-                { type: "text", text: params.ownerAlias },
-                { type: "text", text: params.reasonLabel },
-                { type: "text", text: params.proofShort }
-              ]
-            }
-          ]
-        }
-      }
-    : {
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: params.toDigits,
-        type: "text",
-        text: {
-          preview_url: false,
-          body: params.body
-        }
-      };
+function getTemplateLangCandidates(): string[] {
+  const configured = env.WHATSAPP_TEMPLATE_LANG.trim() || "es";
+  return Array.from(
+    new Set(
+      [
+        cachedTemplateLang,
+        configured,
+        "es",
+        "es_CL",
+        "es_LA",
+        "es_ES",
+        "es_MX",
+        "es_AR"
+      ].filter((code): code is string => Boolean(code))
+    )
+  );
+}
 
+async function postWhatsAppMessage(
+  url: string,
+  accessToken: string,
+  payload: Record<string, unknown>
+): Promise<{
+  ok: boolean;
+  status: number;
+  messageId?: string;
+  errorCode?: number;
+  errorMessage?: string;
+}> {
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -117,16 +105,90 @@ async function sendViaWhatsAppCloudApi(params: {
 
   const data = (await res.json().catch(() => ({}))) as {
     messages?: Array<{ id?: string }>;
-    error?: { message?: string };
+    error?: { code?: number; message?: string };
   };
 
-  if (!res.ok) {
-    throw new Error(
-      data.error?.message ?? `WhatsApp Cloud API HTTP ${res.status}`
-    );
+  return {
+    ok: res.ok,
+    status: res.status,
+    messageId: data.messages?.[0]?.id,
+    errorCode: data.error?.code,
+    errorMessage: data.error?.message
+  };
+}
+
+async function sendViaWhatsAppCloudApi(params: {
+  toDigits: string;
+  ownerAlias: string;
+  reasonLabel: string;
+  proofShort: string;
+  body: string;
+}): Promise<string> {
+  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID.trim();
+  const accessToken = env.WHATSAPP_ACCESS_TOKEN.trim();
+  const templateName = env.WHATSAPP_TEMPLATE_NAME.trim();
+  const url = `https://graph.facebook.com/${env.WHATSAPP_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`;
+
+  if (!templateName) {
+    const result = await postWhatsAppMessage(url, accessToken, {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: params.toDigits,
+      type: "text",
+      text: {
+        preview_url: false,
+        body: params.body
+      }
+    });
+    if (!result.ok) {
+      throw new Error(
+        result.errorMessage ?? `WhatsApp Cloud API HTTP ${result.status}`
+      );
+    }
+    return result.messageId ?? `wa_cloud_${Date.now()}`;
   }
 
-  return data.messages?.[0]?.id ?? `wa_cloud_${Date.now()}`;
+  const candidates = getTemplateLangCandidates();
+  let lastError = "WhatsApp Cloud API template dispatch failed";
+
+  for (const langCode of candidates) {
+    const result = await postWhatsAppMessage(url, accessToken, {
+      messaging_product: "whatsapp",
+      to: params.toDigits,
+      type: "template",
+      template: {
+        name: templateName,
+        language: { code: langCode },
+        components: [
+          {
+            type: "body",
+            parameters: [
+              { type: "text", text: params.ownerAlias },
+              { type: "text", text: params.reasonLabel },
+              { type: "text", text: params.proofShort }
+            ]
+          }
+        ]
+      }
+    });
+
+    if (result.ok) {
+      cachedTemplateLang = langCode;
+      return result.messageId ?? `wa_cloud_${Date.now()}`;
+    }
+
+    lastError = result.errorMessage ?? `WhatsApp Cloud API HTTP ${result.status}`;
+    const isTranslationMismatch =
+      result.errorCode === 132001 ||
+      lastError.includes("132001") ||
+      lastError.toLowerCase().includes("does not exist in the translation");
+
+    if (!isTranslationMismatch) {
+      throw new Error(lastError);
+    }
+  }
+
+  throw new Error(lastError);
 }
 
 export async function dispatchEmergencyWhatsAppAlerts(
