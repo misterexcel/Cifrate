@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { prisma } from "../lib/prisma.js";
+import { sendPushToUsers } from "../lib/push.js";
 import { dispatchEmergencyWhatsAppAlerts } from "../lib/whatsapp.js";
 import { getT3Gateway } from "../t3/index.js";
 
@@ -19,7 +20,18 @@ export function startJourneyWatchdog(logger: FastifyBaseLogger): () => void {
           expiresAt: { lte: now }
         },
         include: {
-          user: { select: { id: true, didT3n: true, aliasPublic: true } }
+          user: { select: { id: true, didT3n: true, aliasPublic: true } },
+          space: {
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              members: {
+                where: { status: "VERIFIED" },
+                select: { userId: true }
+              }
+            }
+          }
         },
         take: 20
       });
@@ -80,6 +92,41 @@ export function startJourneyWatchdog(logger: FastifyBaseLogger): () => void {
         );
 
         if (journey.mode === "REAL") {
+          if (journey.space) {
+            try {
+              await prisma.spacePost.create({
+                data: {
+                  spaceId: journey.space.id,
+                  authorUserId: journey.user.id,
+                  authorAlias: journey.user.aliasPublic,
+                  authorDidT3n: journey.user.didT3n,
+                  type: "COMMUNITY_ALERT",
+                  title: "Trayecto Acompáñame sin confirmación",
+                  body: `${journey.user.aliasPublic} no confirmó su llegada al vencer el temporizador (${journey.durationMinutes} min).`,
+                  t3ReceiptId: invocation.t3InvokeId,
+                  merkleRoot: invocation.merkleRoot
+                }
+              });
+
+              const recipients = journey.space.members
+                .map((m) => m.userId)
+                .filter((id): id is string => Boolean(id) && id !== journey.user.id);
+              if (recipients.length > 0) {
+                void sendPushToUsers(recipients, {
+                  title: `Cifrate · ${journey.space.name}`,
+                  body: `Trayecto sin confirmación de ${journey.user.aliasPublic}.`,
+                  url: `/vault/spaces?id=${encodeURIComponent(journey.space.id)}`,
+                  tag: `cifrate-journey-timeout-${journey.id}`
+                });
+              }
+            } catch (spErr) {
+              logger.error(
+                { err: spErr, journeyId: journey.id },
+                "Fallo notificación a espacio en timeout de trayecto"
+              );
+            }
+          }
+
           try {
             await dispatchEmergencyWhatsAppAlerts({
               userId: journey.user.id,

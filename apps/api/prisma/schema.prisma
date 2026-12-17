@@ -67,6 +67,22 @@ enum WhistleblowStatus {
   RESOLVED
 }
 
+enum AlertSeverity {
+  INFO
+  URGENT
+  CRITICAL
+}
+
+enum AlertChannel {
+  PUSH
+  WHATSAPP_AND_PUSH
+}
+
+enum AlertAudience {
+  ALL_MEMBERS
+  ADMINS_ONLY
+}
+
 model User {
   id                String           @id @default(cuid())
   didT3n            String           @unique
@@ -129,6 +145,8 @@ model SafeJourney {
   id              String        @id @default(cuid())
   userId          String
   user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spaceId         String?
+  space           Space?        @relation(fields: [spaceId], references: [id], onDelete: SetNull)
   durationMinutes Int
   mode            ExecutionMode @default(REAL)
   status          JourneyStatus @default(ACTIVE)
@@ -139,6 +157,7 @@ model SafeJourney {
 
   @@index([status, expiresAt])
   @@index([userId, startedAt])
+  @@index([spaceId])
 }
 
 model EmergencyEvent {
@@ -201,11 +220,32 @@ model Space {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  members SpaceMember[]
-  invites SpaceInvite[]
-  posts   SpacePost[]
+  members    SpaceMember[]
+  invites    SpaceInvite[]
+  posts      SpacePost[]
+  alertRules SpaceAlertRule[]
+  journeys   SafeJourney[]
 
   @@index([ownerId, type])
+}
+
+model SpaceAlertRule {
+  id           String        @id @default(cuid())
+  spaceId      String
+  space        Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  key          String
+  title        String
+  description  String?
+  severity     AlertSeverity @default(URGENT)
+  channel      AlertChannel  @default(PUSH)
+  audience     AlertAudience @default(ALL_MEMBERS)
+  requiresHold Boolean       @default(false)
+  enabled      Boolean       @default(true)
+  isPreset     Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([spaceId, enabled])
 }
 
 model SpaceMember {
@@ -256,12 +296,15 @@ model SpacePost {
   votesJson      String?
   isAnonymous    Boolean            @default(false)
   isConfidential Boolean            @default(false)
-  caseStatus     WhistleblowStatus?
-  resolutionNote String?
-  caseUpdatedAt  DateTime?
-  t3ReceiptId    String?
-  merkleRoot     String?
-  createdAt      DateTime      @default(now())
+  caseStatus         WhistleblowStatus?
+  resolutionNote     String?
+  caseUpdatedAt      DateTime?
+  evidenceRecordId   String?
+  evidenceSha256     String?
+  evidenceMerkleRoot String?
+  t3ReceiptId        String?
+  merkleRoot         String?
+  createdAt          DateTime           @default(now())
 
   @@index([spaceId, createdAt])
 }

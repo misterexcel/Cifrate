@@ -6,9 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRightLeft,
+  Bell,
   Check,
   CheckCircle2,
   Copy,
+  FileLock2,
   Fingerprint,
   Layers,
   Lock,
@@ -28,6 +30,7 @@ import {
 } from "lucide-react";
 import type {
   CreateSpaceInviteResponse,
+  EvidenceRecordDto,
   SpaceDetailResponse,
   SpaceMemberDto,
   SpacePostDto,
@@ -39,6 +42,7 @@ import type {
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { QrCodeBox } from "@/components/QrCodeBox";
 import { QuickExitBar } from "@/components/QuickExitBar";
+import { SpaceAlertsPanel } from "@/components/SpaceAlertsPanel";
 import { VaultNav } from "@/components/VaultNav";
 import { apiClient } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n";
@@ -90,9 +94,23 @@ function SpacesContent() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const initialSpaceId = searchParams.get("id") ?? "";
+  const initialTabParam = searchParams.get("tab");
+  const initialTab =
+    initialTabParam === "activity" ||
+    initialTabParam === "members" ||
+    initialTabParam === "settings"
+      ? initialTabParam
+      : "alerts";
 
   const [spaces, setSpaces] = useState<SpaceSummaryDto[]>([]);
   const [selectedId, setSelectedId] = useState<string>(initialSpaceId);
+  const [activeTab, setActiveTab] = useState<
+    "alerts" | "activity" | "members" | "settings"
+  >(initialTab);
+  const [postCreationSpaceId, setPostCreationSpaceId] = useState<string | null>(
+    null
+  );
+  const [evidences, setEvidences] = useState<EvidenceRecordDto[]>([]);
   const [detail, setDetail] = useState<SpaceDetailResponse | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -115,11 +133,11 @@ function SpacesContent() {
   const [postType, setPostType] = useState<SpacePostType>("ANNOUNCEMENT");
   const [postTitle, setPostTitle] = useState("");
   const [postBody, setPostBody] = useState("");
+  const [postEvidenceId, setPostEvidenceId] = useState("");
   const [pollOptionsText, setPollOptionsText] = useState("A favor\nEn contra");
   const [isAnonymous, setIsAnonymous] = useState(true);
 
   // Administración OWNER
-  const [adminOpen, setAdminOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editMaxMembers, setEditMaxMembers] = useState<number>(15);
@@ -203,6 +221,10 @@ function SpacesContent() {
 
   useEffect(() => {
     void loadSpaces(initialSpaceId || undefined);
+    void apiClient
+      .listEvidence()
+      .then((res) => setEvidences(res.evidences))
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -227,8 +249,10 @@ function SpacesContent() {
       setNewName("");
       setNewDesc("");
       setCreateOpen(false);
+      setPostCreationSpaceId(created.id);
+      setActiveTab("alerts");
       setFeedback(
-        `Espacio "${created.name}" creado con DID propio (${created.spaceDidT3n?.slice(0, 20) ?? "T3N"}...).`
+        `Espacio "${created.name}" registrado. Ahora configura sus alertas recomendadas.`
       );
       await loadSpaces(created.id);
     } catch (err) {
@@ -304,10 +328,12 @@ function SpacesContent() {
         title: postTitle.trim(),
         body: postBody.trim(),
         pollOptions,
-        isAnonymous: postType === "WHISTLEBLOW" ? isAnonymous : false
+        isAnonymous: postType === "WHISTLEBLOW" ? isAnonymous : false,
+        evidenceRecordId: postEvidenceId || undefined
       });
       setPostTitle("");
       setPostBody("");
+      setPostEvidenceId("");
       if (postType === "WHISTLEBLOW") {
         setFeedback(
           `Denuncia confidencial sellada en TEE (${created.merkleRoot?.slice(0, 14) ?? created.t3ReceiptId ?? "OK"}...). Solo Comité/RRHH y Admins pueden revisarla.`
@@ -404,7 +430,7 @@ function SpacesContent() {
         targetMemberId: transferTargetId
       });
       setTransferTargetId("");
-      setAdminOpen(false);
+      setActiveTab("alerts");
       setFeedback("Propiedad (OWNER) transferida correctamente.");
       await Promise.all([
         loadSpaces(detail.space.id),
@@ -426,7 +452,7 @@ function SpacesContent() {
     setFeedback(null);
     try {
       await apiClient.deleteSpace(detail.space.id);
-      setAdminOpen(false);
+      setActiveTab("alerts");
       setDeleteConfirmStep(false);
       setDetail(null);
       setSelectedId("");
@@ -664,41 +690,114 @@ function SpacesContent() {
 
         {detail && (
           <>
-            {/* Franja DID Soberano del Espacio */}
+            {/* Sub-navegación limpia del espacio */}
+            <nav
+              aria-label={t("Secciones del espacio", "Space sections")}
+              className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-800 bg-slate-900 p-1"
+            >
+              {(
+                [
+                  {
+                    id: "alerts",
+                    label: t("Alertas", "Alerts"),
+                    count: detail.alertRules.filter((r) => r.enabled).length,
+                    icon: Bell
+                  },
+                  {
+                    id: "activity",
+                    label: t("Actividad", "Activity"),
+                    count: detail.posts.length,
+                    icon: Megaphone
+                  },
+                  {
+                    id: "members",
+                    label: t("Miembros", "Members"),
+                    count: detail.members.length,
+                    icon: Users
+                  },
+                  {
+                    id: "settings",
+                    label: t("Ajustes", "Settings"),
+                    count: null,
+                    icon: Settings
+                  }
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[10px] font-bold transition ${
+                      isActive
+                        ? "bg-teal-600 text-white shadow"
+                        : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>
+                      {tab.label}
+                      {tab.count !== null && tab.count > 0
+                        ? ` (${tab.count})`
+                        : ""}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Pestaña 1: ALERTAS DEL ESPACIO */}
+            {activeTab === "alerts" && (
+              <SpaceAlertsPanel
+                space={detail.space}
+                alertRules={detail.alertRules}
+                isAdmin={isAdmin}
+                evidences={evidences}
+                isPostCreationWizard={postCreationSpaceId === detail.space.id}
+                onDismissWizard={() => setPostCreationSpaceId(null)}
+                onReload={async () => {
+                  await Promise.all([loadDetail(detail.space.id), loadSpaces(detail.space.id)]);
+                }}
+                onFeedback={(msg) => {
+                  setError(null);
+                  setFeedback(msg);
+                }}
+                onError={(msg) => {
+                  setFeedback(null);
+                  setError(msg);
+                }}
+              />
+            )}
+
+            {/* Pestaña 4: AJUSTES + DID */}
+            {activeTab === "settings" && (
             <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-3.5 py-3 text-[11px]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-teal-300">
                   <Fingerprint className="h-3.5 w-3.5" />
                   {t(
-                    "DID Soberano del Espacio (Emisor VC)",
-                    "Space Sovereign DID (VC Issuer)"
+                    "Identidad Verificable del Espacio",
+                    "Space Verifiable Identity"
                   )}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
                     {t("Rol:", "Role:")} {detail.space.myRole}
                   </span>
-                  {isOwner && (
-                    <button
-                      type="button"
-                      onClick={() => setAdminOpen((v) => !v)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
-                        adminOpen
-                          ? "border-teal-400 bg-teal-500/20 text-teal-200"
-                          : "border-slate-700 bg-slate-800 text-slate-200 hover:border-teal-500/50"
-                      }`}
-                    >
-                      <Settings className="h-3 w-3" />
-                      {t("Administrar Espacio", "Manage Space")}
-                    </button>
-                  )}
                 </div>
               </div>
-              <p className="truncate font-mono text-[10px] text-sky-300">
-                {detail.space.spaceDidT3n ?? "Pendiente de provisión T3N"}
-              </p>
+              <details className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">
+                  {t("Ver identificador criptográfico (DID)", "View cryptographic ID (DID)")}
+                </summary>
+                <p className="mt-1.5 break-all font-mono text-[10px] text-sky-300">
+                  {detail.space.spaceDidT3n ?? "Pendiente de provisión T3N"}
+                </p>
+              </details>
 
-              {isOwner && adminOpen && (
+              {isOwner && (
                 <div className="space-y-4 border-t border-slate-800 pt-3">
                   <form
                     onSubmit={(e) => void handleSaveSpaceSettings(e)}
@@ -855,9 +954,10 @@ function SpacesContent() {
                 </div>
               )}
             </section>
+            )}
 
-            {/* Invitaciones + QR */}
-            {isAdmin && (
+            {/* Pestaña 3: MIEMBROS + INVITACIONES + QR */}
+            {activeTab === "members" && isAdmin && (
               <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
                 <div>
                   <h2 className="flex items-center gap-1.5 text-xs font-bold text-white">
@@ -975,7 +1075,8 @@ function SpacesContent() {
               </section>
             )}
 
-            {/* Acciones y Feed del Espacio */}
+            {/* Pestaña 2: ACTIVIDAD Y FEED DEL ESPACIO */}
+            {activeTab === "activity" && (
             <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -1167,6 +1268,37 @@ function SpacesContent() {
                     </div>
                   )}
 
+                  {(postType === "WHISTLEBLOW" ||
+                    postType === "COMMUNITY_ALERT") &&
+                    evidences.length > 0 && (
+                      <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5">
+                        <FileLock2 className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                        <select
+                          value={postEvidenceId}
+                          onChange={(e) => setPostEvidenceId(e.target.value)}
+                          className="flex-1 bg-transparent text-[11px] text-slate-200 outline-none"
+                        >
+                          <option value="" className="bg-slate-900">
+                            {t(
+                              "Adjuntar sello de Bóveda Forense (opcional)",
+                              "Attach Forensic Vault seal (optional)"
+                            )}
+                          </option>
+                          {evidences.slice(0, 10).map((ev) => (
+                            <option
+                              key={ev.id}
+                              value={ev.id}
+                              className="bg-slate-900"
+                            >
+                              {ev.evidenceType} ·{" "}
+                              {new Date(ev.createdAt).toLocaleDateString()} ·{" "}
+                              {ev.ciphertextHashSha256.slice(0, 10)}...
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
                   <button
                     type="submit"
                     disabled={busy}
@@ -1228,6 +1360,21 @@ function SpacesContent() {
                         </div>
                       </div>
                       <p className="text-slate-300">{post.body}</p>
+
+                      {post.evidenceSha256 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-500/30 bg-indigo-950/30 px-2.5 py-1.5 text-[10px]">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-indigo-200">
+                            <FileLock2 className="h-3 w-3 text-indigo-400" />
+                            Evidencia E2EE: {post.evidenceSha256.slice(0, 14)}...
+                          </span>
+                          <Link
+                            href={`/verify?hash=${encodeURIComponent(post.evidenceSha256)}`}
+                            className="font-semibold text-teal-300 underline hover:text-teal-200"
+                          >
+                            {t("Verificar sello", "Verify seal")}
+                          </Link>
+                        </div>
+                      )}
 
                       {post.type === "POLL" && post.pollOptions && (
                         <div className="space-y-1.5 pt-1">
@@ -1350,9 +1497,26 @@ function SpacesContent() {
                 </div>
               )}
             </section>
+            )}
 
-            {/* Miembros Verificados */}
+            {/* Miembros Verificados (dentro de Pestaña 3) */}
+            {activeTab === "members" && (
             <section className="space-y-2.5">
+              {detail.space.type === "PROTECTION" && (
+                <Link
+                  href="/vault/circle"
+                  className="flex items-center justify-between rounded-2xl border border-rose-500/30 bg-rose-950/20 px-3.5 py-2.5 text-xs font-semibold text-rose-200 hover:bg-rose-950/40"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Shield className="h-4 w-4 text-rose-400" />
+                    {t(
+                      "Gestionar teléfonos WhatsApp de tus Guardianas",
+                      "Manage Guardians' WhatsApp phone numbers"
+                    )}
+                  </span>
+                  <span className="text-[11px] text-rose-300">→</span>
+                </Link>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   <Users className="h-3.5 w-3.5" />
@@ -1473,6 +1637,7 @@ function SpacesContent() {
                 </div>
               ))}
             </section>
+            )}
           </>
         )}
       </main>

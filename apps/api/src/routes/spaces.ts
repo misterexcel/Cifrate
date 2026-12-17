@@ -2,10 +2,15 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type {
+  AlertAudience,
+  AlertChannel,
+  AlertSeverity,
   CreateSpaceInviteResponse,
   JoinSpacePreviewResponse,
   JoinSpaceResponse,
   MyCredentialsResponse,
+  QuickSpaceAlertsResponse,
+  SpaceAlertRuleDto,
   SpaceDetailResponse,
   SpaceInviteDto,
   SpaceMemberDto,
@@ -14,6 +19,7 @@ import type {
   SpacePostType,
   SpaceSummaryDto,
   SpaceType,
+  TriggerSpaceAlertResponse,
   VerifiableCredentialDto,
   VerifyCredentialResponse,
   WhistleblowCaseStatus
@@ -22,6 +28,7 @@ import { optionalAuth, requireAuth } from "../lib/auth-guard.js";
 import { hashPin, sha256Hex, signSessionToken } from "../lib/crypto.js";
 import { prisma } from "../lib/prisma.js";
 import { sendPushToUsers } from "../lib/push.js";
+import { dispatchEmergencyWhatsAppAlerts } from "../lib/whatsapp.js";
 import { getT3Gateway } from "../t3/index.js";
 
 const SPACE_TEMPLATES: Record<
@@ -93,7 +100,43 @@ const createPostSchema = z.object({
   body: z.string().trim().min(1).max(2000),
   pollOptions: z.array(z.string().trim().min(1).max(80)).max(6).optional(),
   sealInTee: z.boolean().optional(),
-  isAnonymous: z.boolean().optional()
+  isAnonymous: z.boolean().optional(),
+  evidenceRecordId: z.string().min(4).optional()
+});
+
+const singleAlertRuleSchema = z.object({
+  key: z.string().trim().min(1).max(60).optional(),
+  title: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(240).optional(),
+  severity: z.enum(["INFO", "URGENT", "CRITICAL"]).optional(),
+  channel: z.enum(["PUSH", "WHATSAPP_AND_PUSH"]).optional(),
+  audience: z.enum(["ALL_MEMBERS", "ADMINS_ONLY"]).optional(),
+  requiresHold: z.boolean().optional(),
+  enabled: z.boolean().optional(),
+  isPreset: z.boolean().optional()
+});
+
+const createAlertsBodySchema = z.union([
+  z.object({
+    alerts: z.array(singleAlertRuleSchema).min(1).max(10)
+  }),
+  singleAlertRuleSchema
+]);
+
+const updateAlertRuleSchema = z.object({
+  title: z.string().trim().min(2).max(80).optional(),
+  description: z.string().trim().max(240).nullable().optional(),
+  severity: z.enum(["INFO", "URGENT", "CRITICAL"]).optional(),
+  channel: z.enum(["PUSH", "WHATSAPP_AND_PUSH"]).optional(),
+  audience: z.enum(["ALL_MEMBERS", "ADMINS_ONLY"]).optional(),
+  requiresHold: z.boolean().optional(),
+  enabled: z.boolean().optional()
+});
+
+const triggerAlertSchema = z.object({
+  mode: z.enum(["REAL", "SIMULATION"]).default("SIMULATION"),
+  note: z.string().trim().max(500).optional(),
+  evidenceRecordId: z.string().min(4).optional()
 });
 
 const voteSchema = z.object({
@@ -153,6 +196,9 @@ function toPostDto(
     caseStatus?: WhistleblowCaseStatus | null;
     resolutionNote?: string | null;
     caseUpdatedAt?: Date | null;
+    evidenceRecordId?: string | null;
+    evidenceSha256?: string | null;
+    evidenceMerkleRoot?: string | null;
     t3ReceiptId: string | null;
     merkleRoot: string | null;
     createdAt: Date;
@@ -188,8 +234,46 @@ function toPostDto(
     caseStatus: row.caseStatus ?? null,
     resolutionNote: row.resolutionNote ?? null,
     caseUpdatedAt: row.caseUpdatedAt ? row.caseUpdatedAt.toISOString() : null,
+    evidenceRecordId: row.evidenceRecordId ?? null,
+    evidenceSha256: row.evidenceSha256 ?? null,
+    evidenceMerkleRoot: row.evidenceMerkleRoot ?? null,
     t3ReceiptId: row.t3ReceiptId,
     merkleRoot: row.merkleRoot,
+    createdAt: row.createdAt.toISOString()
+  };
+}
+
+function toAlertRuleDto(
+  row: {
+    id: string;
+    spaceId: string;
+    key: string;
+    title: string;
+    description: string | null;
+    severity: AlertSeverity;
+    channel: AlertChannel;
+    audience: AlertAudience;
+    requiresHold: boolean;
+    enabled: boolean;
+    isPreset: boolean;
+    createdAt: Date;
+  },
+  spaceMeta?: { name: string; type: SpaceType }
+): SpaceAlertRuleDto {
+  return {
+    id: row.id,
+    spaceId: row.spaceId,
+    spaceName: spaceMeta?.name,
+    spaceType: spaceMeta?.type,
+    key: row.key,
+    title: row.title,
+    description: row.description,
+    severity: row.severity,
+    channel: row.channel,
+    audience: row.audience,
+    requiresHold: row.requiresHold,
+    enabled: row.enabled,
+    isPreset: row.isPreset,
     createdAt: row.createdAt.toISOString()
   };
 }
@@ -410,6 +494,9 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         members: {
           where: { status: "VERIFIED" },
           select: { userId: true, memberDidT3n: true, role: true }
+        },
+        _count: {
+          select: { alertRules: { where: { enabled: true } } }
         }
       },
       orderBy: { createdAt: "asc" }
@@ -443,11 +530,51 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         vcRoleLabel: SPACE_TEMPLATES[sp.type].vcRoleLabel,
         myRole,
         membersCount: sp.members.length,
+        activeAlertsCount: sp._count.alertRules,
         createdAt: sp.createdAt.toISOString()
       };
     });
 
     return reply.code(200).send({ spaces: summaries });
+  });
+
+  app.get("/api/spaces/quick-alerts", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    await ensureDefaultProtectionSpace(auth.userId);
+
+    const rules = await prisma.spaceAlertRule.findMany({
+      where: {
+        enabled: true,
+        space: {
+          OR: [
+            { ownerId: auth.userId },
+            {
+              members: {
+                some: {
+                  status: "VERIFIED",
+                  OR: [{ userId: auth.userId }, { memberDidT3n: auth.didT3n }]
+                }
+              }
+            }
+          ]
+        }
+      },
+      include: {
+        space: { select: { name: true, type: true } }
+      },
+      orderBy: [{ createdAt: "asc" }],
+      take: 24
+    });
+
+    const response: QuickSpaceAlertsResponse = {
+      alerts: rules.map((r) =>
+        toAlertRuleDto(r, { name: r.space.name, type: r.space.type })
+      )
+    };
+
+    return reply.code(200).send(response);
   });
 
   app.post("/api/spaces", async (request, reply) => {
@@ -997,7 +1124,7 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
     const { space, myRole } = found;
     const isAdmin = myRole === "OWNER" || myRole === "ADMIN";
 
-    const [invites, posts] = await Promise.all([
+    const [invites, posts, alertRules] = await Promise.all([
       isAdmin
         ? prisma.spaceInvite.findMany({
             where: { spaceId: space.id, revoked: false },
@@ -1017,6 +1144,10 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
             },
         orderBy: { createdAt: "desc" },
         take: 40
+      }),
+      prisma.spaceAlertRule.findMany({
+        where: { spaceId: space.id },
+        orderBy: { createdAt: "asc" }
       })
     ]);
 
@@ -1054,11 +1185,15 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         vcRoleLabel: SPACE_TEMPLATES[space.type].vcRoleLabel,
         myRole,
         membersCount: verifiedMembers.length,
+        activeAlertsCount: alertRules.filter((r) => r.enabled).length,
         createdAt: space.createdAt.toISOString()
       },
       members: membersDto,
       invites: invitesDto,
-      posts: posts.map((p) => toPostDto(p, auth.didT3n))
+      posts: posts.map((p) => toPostDto(p, auth.didT3n)),
+      alertRules: alertRules.map((r) =>
+        toAlertRuleDto(r, { name: space.name, type: space.type })
+      )
     };
 
     return reply.code(200).send(detail);
@@ -1211,6 +1346,18 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
         ).slice(0, 20)}`
       : auth.didT3n;
 
+    let linkedEvidence: {
+      id: string;
+      ciphertextHashSha256: string;
+      merkleRoot: string | null;
+    } | null = null;
+    if (bParsed.data.evidenceRecordId) {
+      linkedEvidence = await prisma.evidenceRecord.findFirst({
+        where: { id: bParsed.data.evidenceRecordId, userId: auth.userId },
+        select: { id: true, ciphertextHashSha256: true, merkleRoot: true }
+      });
+    }
+
     const post = await prisma.$transaction(async (tx) => {
       const created = await tx.spacePost.create({
         data: {
@@ -1226,6 +1373,9 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
           isAnonymous,
           isConfidential,
           caseStatus: isWhistleblow ? "RECEIVED" : null,
+          evidenceRecordId: linkedEvidence?.id ?? null,
+          evidenceSha256: linkedEvidence?.ciphertextHashSha256 ?? null,
+          evidenceMerkleRoot: linkedEvidence?.merkleRoot ?? null,
           t3ReceiptId,
           merkleRoot
         }
@@ -1744,6 +1894,372 @@ export async function spaceRoutes(app: FastifyInstance): Promise<void> {
       }
 
       return reply.code(200).send(toPostDto(updated, auth.didT3n));
+    }
+  );
+
+  app.post("/api/spaces/:spaceId/alerts", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({ spaceId: z.string().min(4) });
+    const pParsed = paramsSchema.safeParse(request.params);
+    const bParsed = createAlertsBodySchema.safeParse(request.body);
+    if (!pParsed.success || !bParsed.success) {
+      return reply.code(400).send({
+        error: bParsed.success
+          ? "ID de espacio inválido"
+          : bParsed.error.issues[0]?.message ?? "Datos de alerta inválidos"
+      });
+    }
+
+    const found = await findAccessibleSpace(
+      pParsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+    if (found.myRole !== "OWNER" && found.myRole !== "ADMIN") {
+      return reply.code(403).send({
+        error: "Solo OWNER o ADMIN pueden configurar alertas del espacio"
+      });
+    }
+
+    const items = "alerts" in bParsed.data ? bParsed.data.alerts : [bParsed.data];
+    const existingCount = await prisma.spaceAlertRule.count({
+      where: { spaceId: found.space.id }
+    });
+    if (existingCount + items.length > 12) {
+      return reply
+        .code(400)
+        .send({ error: "Máximo 12 reglas de alerta por espacio" });
+    }
+
+    const createdRules = await prisma.$transaction(
+      items.map((item) =>
+        prisma.spaceAlertRule.create({
+          data: {
+            spaceId: found.space.id,
+            key: item.key ?? "custom",
+            title: item.title,
+            description: item.description?.trim() || null,
+            severity: item.severity ?? "URGENT",
+            channel:
+              found.space.type === "PROTECTION"
+                ? (item.channel ?? "WHATSAPP_AND_PUSH")
+                : (item.channel ?? "PUSH"),
+            audience: item.audience ?? "ALL_MEMBERS",
+            requiresHold:
+              item.requiresHold ?? (item.severity === "CRITICAL"),
+            enabled: item.enabled ?? true,
+            isPreset: item.isPreset ?? false
+          }
+        })
+      )
+    );
+
+    const dtos = createdRules.map((r) =>
+      toAlertRuleDto(r, { name: found.space.name, type: found.space.type })
+    );
+
+    return reply.code(201).send({ alertRules: dtos });
+  });
+
+  app.patch("/api/spaces/:spaceId/alerts/:alertId", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({
+      spaceId: z.string().min(4),
+      alertId: z.string().min(4)
+    });
+    const pParsed = paramsSchema.safeParse(request.params);
+    const bParsed = updateAlertRuleSchema.safeParse(request.body);
+    if (!pParsed.success || !bParsed.success) {
+      return reply.code(400).send({ error: "Datos inválidos" });
+    }
+
+    const found = await findAccessibleSpace(
+      pParsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+    if (found.myRole !== "OWNER" && found.myRole !== "ADMIN") {
+      return reply.code(403).send({
+        error: "Solo OWNER o ADMIN pueden modificar alertas del espacio"
+      });
+    }
+
+    const existing = await prisma.spaceAlertRule.findFirst({
+      where: { id: pParsed.data.alertId, spaceId: found.space.id }
+    });
+    if (!existing) {
+      return reply.code(404).send({ error: "Regla de alerta no encontrada" });
+    }
+
+    const updated = await prisma.spaceAlertRule.update({
+      where: { id: existing.id },
+      data: {
+        title: bParsed.data.title ?? existing.title,
+        description:
+          bParsed.data.description !== undefined
+            ? bParsed.data.description
+            : existing.description,
+        severity: bParsed.data.severity ?? existing.severity,
+        channel: bParsed.data.channel ?? existing.channel,
+        audience: bParsed.data.audience ?? existing.audience,
+        requiresHold: bParsed.data.requiresHold ?? existing.requiresHold,
+        enabled: bParsed.data.enabled ?? existing.enabled
+      }
+    });
+
+    return reply
+      .code(200)
+      .send(
+        toAlertRuleDto(updated, {
+          name: found.space.name,
+          type: found.space.type
+        })
+      );
+  });
+
+  app.delete("/api/spaces/:spaceId/alerts/:alertId", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({
+      spaceId: z.string().min(4),
+      alertId: z.string().min(4)
+    });
+    const pParsed = paramsSchema.safeParse(request.params);
+    if (!pParsed.success) {
+      return reply.code(400).send({ error: "Parámetros inválidos" });
+    }
+
+    const found = await findAccessibleSpace(
+      pParsed.data.spaceId,
+      auth.userId,
+      auth.didT3n
+    );
+    if (!found) {
+      return reply.code(404).send({ error: "Espacio no encontrado" });
+    }
+    if (found.myRole !== "OWNER" && found.myRole !== "ADMIN") {
+      return reply.code(403).send({
+        error: "Solo OWNER o ADMIN pueden eliminar alertas del espacio"
+      });
+    }
+
+    const deleted = await prisma.spaceAlertRule.deleteMany({
+      where: { id: pParsed.data.alertId, spaceId: found.space.id }
+    });
+    if (deleted.count === 0) {
+      return reply.code(404).send({ error: "Regla de alerta no encontrada" });
+    }
+
+    return reply.code(200).send({ deleted: true });
+  });
+
+  app.post(
+    "/api/spaces/:spaceId/alerts/:alertId/trigger",
+    async (request, reply) => {
+      const auth = await requireAuth(request, reply);
+      if (!auth) return;
+
+      const paramsSchema = z.object({
+        spaceId: z.string().min(4),
+        alertId: z.string().min(4)
+      });
+      const pParsed = paramsSchema.safeParse(request.params);
+      const bParsed = triggerAlertSchema.safeParse(request.body ?? {});
+      if (!pParsed.success || !bParsed.success) {
+        return reply.code(400).send({ error: "Solicitud de alerta inválida" });
+      }
+
+      const found = await findAccessibleSpace(
+        pParsed.data.spaceId,
+        auth.userId,
+        auth.didT3n
+      );
+      if (!found) {
+        return reply.code(404).send({ error: "Espacio no encontrado" });
+      }
+
+      const rule = await prisma.spaceAlertRule.findFirst({
+        where: { id: pParsed.data.alertId, spaceId: found.space.id }
+      });
+      if (!rule || !rule.enabled) {
+        return reply
+          .code(404)
+          .send({ error: "Alerta no disponible o desactivada" });
+      }
+
+      const { mode, note, evidenceRecordId } = bParsed.data;
+      const user = await prisma.user.findUnique({
+        where: { id: auth.userId },
+        select: { aliasPublic: true }
+      });
+
+      let linkedEvidence: {
+        id: string;
+        ciphertextHashSha256: string;
+        merkleRoot: string | null;
+      } | null = null;
+      if (evidenceRecordId) {
+        linkedEvidence = await prisma.evidenceRecord.findFirst({
+          where: { id: evidenceRecordId, userId: auth.userId },
+          select: { id: true, ciphertextHashSha256: true, merkleRoot: true }
+        });
+      }
+
+      const t3 = getT3Gateway();
+      const invocation = await t3.invokeAgentCommand({
+        userDidT3n: auth.didT3n,
+        action: `space_alert_${rule.key}`,
+        mode,
+        isDuress: false,
+        triggerSource: `SPACE_ALERT_${found.space.type}`
+      });
+
+      let postId: string | null = null;
+      let notifiedCount = 0;
+      let whatsappDispatch: TriggerSpaceAlertResponse["whatsappDispatch"] = null;
+
+      await prisma.$transaction(async (tx) => {
+        await tx.t3TelemetryLog.create({
+          data: {
+            userId: auth.userId,
+            operation: "INVOKE",
+            mode,
+            creditsConsumed: invocation.creditsConsumed,
+            t3ReferenceId: invocation.t3InvokeId
+          }
+        });
+
+        if (mode === "REAL") {
+          const isCheckin =
+            rule.severity === "INFO" && rule.key === "arrived_safe";
+          const isConfidentialEnterprise =
+            found.space.type === "ENTERPRISE" &&
+            rule.audience === "ADMINS_ONLY";
+
+          const post = await tx.spacePost.create({
+            data: {
+              spaceId: found.space.id,
+              authorUserId: auth.userId,
+              authorAlias: user?.aliasPublic ?? "Miembro",
+              authorDidT3n: auth.didT3n,
+              type: isCheckin
+                ? "CHECKIN"
+                : isConfidentialEnterprise
+                  ? "WHISTLEBLOW"
+                  : "COMMUNITY_ALERT",
+              title: rule.title,
+              body:
+                note?.trim() ||
+                rule.description ||
+                `Alerta activada desde ${found.space.name}.`,
+              isAnonymous: false,
+              isConfidential: isConfidentialEnterprise,
+              caseStatus: isConfidentialEnterprise ? "RECEIVED" : null,
+              evidenceRecordId: linkedEvidence?.id ?? null,
+              evidenceSha256: linkedEvidence?.ciphertextHashSha256 ?? null,
+              evidenceMerkleRoot: linkedEvidence?.merkleRoot ?? null,
+              t3ReceiptId: invocation.t3InvokeId,
+              merkleRoot: invocation.merkleRoot
+            }
+          });
+          postId = post.id;
+
+          if (found.space.type === "PROTECTION") {
+            await tx.emergencyEvent.create({
+              data: {
+                userId: auth.userId,
+                mode: "REAL",
+                isDuress: false,
+                triggerSource: `SPACE_ALERT:${rule.key}`,
+                status: "DISPATCHED",
+                t3InvokeId: invocation.t3InvokeId,
+                merkleRoot: invocation.merkleRoot
+              }
+            });
+          }
+        }
+      });
+
+      if (mode === "REAL") {
+        const recipients = found.space.members
+          .filter((m) => {
+            if (m.status !== "VERIFIED" || !m.userId || m.userId === auth.userId) {
+              return false;
+            }
+            if (rule.audience === "ADMINS_ONLY") {
+              return m.role === "OWNER" || m.role === "ADMIN";
+            }
+            return true;
+          })
+          .map((m) => m.userId as string);
+
+        notifiedCount = recipients.length;
+
+        if (recipients.length > 0) {
+          void sendPushToUsers(recipients, {
+            title:
+              rule.severity === "CRITICAL"
+                ? `Cifrate · Aviso prioritario (${found.space.name})`
+                : `Cifrate · ${found.space.name}`,
+            body: rule.title,
+            url: `/vault/spaces?id=${encodeURIComponent(found.space.id)}`,
+            tag: `cifrate-alert-${found.space.id}-${rule.id}`
+          });
+        }
+
+        if (
+          found.space.type === "PROTECTION" &&
+          rule.channel === "WHATSAPP_AND_PUSH"
+        ) {
+          try {
+            whatsappDispatch = await dispatchEmergencyWhatsAppAlerts({
+              userId: auth.userId,
+              ownerAlias: user?.aliasPublic ?? "Usuaria",
+              userDidT3n: auth.didT3n,
+              triggerSource: `SPACE_ALERT:${rule.key}`,
+              isDuress: false,
+              t3InvokeId: invocation.t3InvokeId,
+              merkleRoot: invocation.merkleRoot,
+              logger: request.log
+            });
+            notifiedCount = Math.max(
+              notifiedCount,
+              whatsappDispatch.deliveredCount
+            );
+          } catch (waErr) {
+            request.log.error(
+              { err: waErr, spaceId: found.space.id },
+              "Fallo despacho WhatsApp en alerta de espacio"
+            );
+          }
+        }
+      }
+
+      const res: TriggerSpaceAlertResponse = {
+        alertId: rule.id,
+        spaceId: found.space.id,
+        spaceName: found.space.name,
+        mode,
+        t3InvokeId: invocation.t3InvokeId,
+        merkleRoot: invocation.merkleRoot,
+        notifiedCount,
+        whatsappDispatch,
+        postId,
+        createdAt: new Date().toISOString()
+      };
+
+      return reply.code(200).send(res);
     }
   );
 }

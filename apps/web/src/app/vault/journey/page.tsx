@@ -7,12 +7,15 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Layers,
+  PlusCircle,
   ShieldCheck,
   XCircle
 } from "lucide-react";
 import type {
   ActiveJourneyResponse,
-  ExecutionMode
+  ExecutionMode,
+  SpaceSummaryDto
 } from "@cifrate/shared";
 import { ChileHelplinesCard } from "@/components/ChileHelplinesCard";
 import { LanguageToggle } from "@/components/LanguageToggle";
@@ -37,6 +40,8 @@ export default function SafeJourneyPage() {
   const router = useRouter();
   const { t } = useI18n();
   const [data, setData] = useState<ActiveJourneyResponse | null>(null);
+  const [spaces, setSpaces] = useState<SpaceSummaryDto[]>([]);
+  const [selectedSpaceId, setSelectedSpaceId] = useState<string>("");
   const [duration, setDuration] = useState<15 | 30 | 60>(15);
   const [mode, setMode] = useState<ExecutionMode>("SIMULATION");
   const [pin, setPin] = useState("");
@@ -47,8 +52,13 @@ export default function SafeJourneyPage() {
 
   const loadJourneys = useCallback(async () => {
     try {
-      const res = await apiClient.getActiveJourney();
+      const [res, sp] = await Promise.all([
+        apiClient.getActiveJourney(),
+        apiClient.listSpaces()
+      ]);
       setData(res);
+      setSpaces(sp.spaces);
+      setSelectedSpaceId((prev) => prev || sp.spaces[0]?.id || "");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Error cargando trayecto";
       if (msg.toLowerCase().includes("sesión") || msg.toLowerCase().includes("autentic")) {
@@ -77,7 +87,11 @@ export default function SafeJourneyPage() {
     setFeedback(null);
     setBusy(true);
     try {
-      await apiClient.startJourney({ durationMinutes: duration, mode });
+      await apiClient.startJourney({
+        durationMinutes: duration,
+        mode,
+        spaceId: selectedSpaceId || undefined
+      });
       setFeedback(
         `Trayecto Acompáñame iniciado (${duration} min · modo ${mode}).`
       );
@@ -118,6 +132,29 @@ export default function SafeJourneyPage() {
       await loadJourneys();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cancelar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleExtend(addMinutes: 15 | 30 = 15) {
+    if (!data?.activeJourney) return;
+    setError(null);
+    setFeedback(null);
+    setBusy(true);
+    try {
+      await apiClient.extendJourney(data.activeJourney.id, { addMinutes });
+      setFeedback(
+        t(
+          `Se agregaron +${addMinutes} minutos al trayecto.`,
+          `Added +${addMinutes} minutes to your journey.`
+        )
+      );
+      await loadJourneys();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo extender el trayecto"
+      );
     } finally {
       setBusy(false);
     }
@@ -177,6 +214,16 @@ export default function SafeJourneyPage() {
               </span>
             </div>
 
+            {active.spaceName && (
+              <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-slate-300">
+                  <Layers className="h-3.5 w-3.5 text-teal-400" />
+                  {t("Acompaña:", "Monitored by:")}{" "}
+                  <strong className="text-white">{active.spaceName}</strong>
+                </span>
+              </div>
+            )}
+
             <div className="rounded-2xl border border-slate-800 bg-slate-950 py-5 text-center">
               <div className="font-mono text-5xl font-bold tracking-tight text-white">
                 {formatRemaining(active.expiresAt, nowMs)}
@@ -184,6 +231,15 @@ export default function SafeJourneyPage() {
               <p className="mt-1 text-[11px] text-slate-400">
                 Tiempo restante antes de alerta automática
               </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleExtend(15)}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-900/50 disabled:opacity-50"
+              >
+                <PlusCircle className="h-3.5 w-3.5" />
+                {t("+15 min (necesito más tiempo)", "+15 min (need more time)")}
+              </button>
             </div>
 
             <form onSubmit={handleCheckin} className="space-y-3">
@@ -227,6 +283,28 @@ export default function SafeJourneyPage() {
             onSubmit={handleStart}
             className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-4"
           >
+            {spaces.length > 0 && (
+              <div>
+                <label className="mb-2 block text-xs font-medium text-slate-300">
+                  {t(
+                    "¿Qué espacio te acompaña en este trayecto?",
+                    "Which space accompanies you on this journey?"
+                  )}
+                </label>
+                <select
+                  value={selectedSpaceId}
+                  onChange={(e) => setSelectedSpaceId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs text-white outline-none focus:border-amber-400"
+                >
+                  {spaces.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.name} ({sp.membersCount} {t("miembros", "members")})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="mb-2 block text-xs font-medium text-slate-300">
                 {t("Duración estimada del trayecto", "Estimated journey duration")}
@@ -305,6 +383,7 @@ export default function SafeJourneyPage() {
                 <div>
                   <span className="font-semibold text-slate-200">
                     {item.durationMinutes} min · {item.mode}
+                    {item.spaceName ? ` · ${item.spaceName}` : ""}
                   </span>
                   {item.t3ReceiptId && (
                     <p className="font-mono text-[10px] text-slate-400">

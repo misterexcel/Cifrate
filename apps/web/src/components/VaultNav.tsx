@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Camera, Compass, Home, Settings, Users } from "lucide-react";
+import { Camera, Compass, Home, Layers, Settings } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
 export function VaultNav() {
@@ -12,9 +12,9 @@ export function VaultNav() {
   const tabs = [
     { href: "/vault", label: t("Inicio", "Home"), icon: Home, exact: true },
     {
-      href: "/vault/circle",
-      label: t("Círculo", "Circle"),
-      icon: Users,
+      href: "/vault/spaces",
+      label: t("Espacios", "Spaces"),
+      icon: Layers,
       exact: false
     },
     {

@@ -217,6 +217,11 @@ export interface EmergencyOverviewResponse {
 export interface StartJourneyRequest {
   durationMinutes: 15 | 30 | 60;
   mode: ExecutionMode;
+  spaceId?: string;
+}
+
+export interface ExtendJourneyRequest {
+  addMinutes?: 15 | 30;
 }
 
 export interface CheckinJourneyRequest {
@@ -225,6 +230,9 @@ export interface CheckinJourneyRequest {
 
 export interface SafeJourneyDto {
   id: string;
+  spaceId?: string | null;
+  spaceName?: string | null;
+  spaceType?: SpaceType | null;
   durationMinutes: number;
   mode: ExecutionMode;
   status: JourneyStatus;
@@ -335,6 +343,78 @@ export type SpacePostType =
 
 export type WhistleblowCaseStatus = "RECEIVED" | "IN_REVIEW" | "RESOLVED";
 
+export type AlertSeverity = "INFO" | "URGENT" | "CRITICAL";
+
+export type AlertChannel = "PUSH" | "WHATSAPP_AND_PUSH";
+
+export type AlertAudience = "ALL_MEMBERS" | "ADMINS_ONLY";
+
+export interface SpaceAlertRuleDto {
+  id: string;
+  spaceId: string;
+  spaceName?: string;
+  spaceType?: SpaceType;
+  key: string;
+  title: string;
+  description: string | null;
+  severity: AlertSeverity;
+  channel: AlertChannel;
+  audience: AlertAudience;
+  requiresHold: boolean;
+  enabled: boolean;
+  isPreset: boolean;
+  createdAt: string;
+}
+
+export interface CreateSpaceAlertRuleRequest {
+  key?: string;
+  title: string;
+  description?: string;
+  severity?: AlertSeverity;
+  channel?: AlertChannel;
+  audience?: AlertAudience;
+  requiresHold?: boolean;
+  enabled?: boolean;
+  isPreset?: boolean;
+}
+
+export interface BatchCreateSpaceAlertsRequest {
+  alerts: CreateSpaceAlertRuleRequest[];
+}
+
+export interface UpdateSpaceAlertRuleRequest {
+  title?: string;
+  description?: string | null;
+  severity?: AlertSeverity;
+  channel?: AlertChannel;
+  audience?: AlertAudience;
+  requiresHold?: boolean;
+  enabled?: boolean;
+}
+
+export interface TriggerSpaceAlertRequest {
+  mode: ExecutionMode;
+  note?: string;
+  evidenceRecordId?: string;
+}
+
+export interface TriggerSpaceAlertResponse {
+  alertId: string;
+  spaceId: string;
+  spaceName: string;
+  mode: ExecutionMode;
+  t3InvokeId: string | null;
+  merkleRoot: string | null;
+  notifiedCount: number;
+  whatsappDispatch?: WhatsAppDispatchSummary | null;
+  postId?: string | null;
+  createdAt: string;
+}
+
+export interface QuickSpaceAlertsResponse {
+  alerts: SpaceAlertRuleDto[];
+}
+
 export interface SpaceSummaryDto {
   id: string;
   spaceDidT3n: string | null;
@@ -345,6 +425,7 @@ export interface SpaceSummaryDto {
   vcRoleLabel: string;
   myRole: SpaceMemberRole;
   membersCount: number;
+  activeAlertsCount?: number;
   createdAt: string;
 }
 
@@ -385,6 +466,9 @@ export interface SpacePostDto {
   caseStatus?: WhistleblowCaseStatus | null;
   resolutionNote?: string | null;
   caseUpdatedAt?: string | null;
+  evidenceRecordId?: string | null;
+  evidenceSha256?: string | null;
+  evidenceMerkleRoot?: string | null;
   t3ReceiptId: string | null;
   merkleRoot: string | null;
   createdAt: string;
@@ -395,6 +479,7 @@ export interface SpaceDetailResponse {
   members: SpaceMemberDto[];
   invites: SpaceInviteDto[];
   posts: SpacePostDto[];
+  alertRules: SpaceAlertRuleDto[];
 }
 
 export interface CreateSpaceRequest {
@@ -458,6 +543,7 @@ export interface CreateSpacePostRequest {
   pollOptions?: string[];
   sealInTee?: boolean;
   isAnonymous?: boolean;
+  evidenceRecordId?: string;
 }
 
 export interface VoteSpacePostRequest {

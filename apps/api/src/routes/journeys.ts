@@ -3,17 +3,24 @@ import { z } from "zod";
 import type {
   ActiveJourneyResponse,
   CheckinJourneyResponse,
-  SafeJourneyDto
+  SafeJourneyDto,
+  SpaceType
 } from "@cifrate/shared";
 import { requireAuth } from "../lib/auth-guard.js";
 import { verifyPin } from "../lib/crypto.js";
 import { prisma } from "../lib/prisma.js";
+import { sendPushToUsers } from "../lib/push.js";
 import { dispatchEmergencyWhatsAppAlerts } from "../lib/whatsapp.js";
 import { getT3Gateway } from "../t3/index.js";
 
 const startSchema = z.object({
   durationMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
-  mode: z.enum(["REAL", "SIMULATION"]).default("REAL")
+  mode: z.enum(["REAL", "SIMULATION"]).default("REAL"),
+  spaceId: z.string().min(4).optional()
+});
+
+const extendSchema = z.object({
+  addMinutes: z.union([z.literal(15), z.literal(30)]).default(15)
 });
 
 const checkinSchema = z.object({
@@ -25,6 +32,8 @@ const checkinSchema = z.object({
 function toJourneyDto(
   row: {
     id: string;
+    spaceId?: string | null;
+    space?: { name: string; type: SpaceType } | null;
     durationMinutes: number;
     mode: "REAL" | "SIMULATION";
     status:
@@ -47,6 +56,9 @@ function toJourneyDto(
 
   return {
     id: row.id,
+    spaceId: row.spaceId ?? null,
+    spaceName: row.space?.name ?? null,
+    spaceType: row.space?.type ?? null,
     durationMinutes: row.durationMinutes,
     mode: row.mode,
     status: visibleStatus,
@@ -65,10 +77,12 @@ export async function journeyRoutes(app: FastifyInstance): Promise<void> {
     const [active, recent] = await Promise.all([
       prisma.safeJourney.findFirst({
         where: { userId: auth.userId, status: "ACTIVE" },
+        include: { space: { select: { name: true, type: true } } },
         orderBy: { startedAt: "desc" }
       }),
       prisma.safeJourney.findMany({
         where: { userId: auth.userId, status: { not: "ACTIVE" } },
+        include: { space: { select: { name: true, type: true } } },
         orderBy: { startedAt: "desc" },
         take: 5
       })
@@ -93,7 +107,32 @@ export async function journeyRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    const { durationMinutes, mode } = parsed.data;
+    const { durationMinutes, mode, spaceId } = parsed.data;
+    let verifiedSpaceId: string | null = null;
+    if (spaceId) {
+      const accessible = await prisma.space.findFirst({
+        where: {
+          id: spaceId,
+          OR: [
+            { ownerId: auth.userId },
+            {
+              members: {
+                some: {
+                  status: "VERIFIED",
+                  OR: [{ userId: auth.userId }, { memberDidT3n: auth.didT3n }]
+                }
+              }
+            }
+          ]
+        },
+        select: { id: true }
+      });
+      if (!accessible) {
+        return reply.code(404).send({ error: "Espacio seleccionado no encontrado" });
+      }
+      verifiedSpaceId = accessible.id;
+    }
+
     const now = new Date();
     const expiresAt = new Date(now.getTime() + durationMinutes * 60_000);
 
@@ -115,13 +154,15 @@ export async function journeyRoutes(app: FastifyInstance): Promise<void> {
       const journey = await tx.safeJourney.create({
         data: {
           userId: auth.userId,
+          spaceId: verifiedSpaceId,
           durationMinutes,
           mode,
           status: "ACTIVE",
           startedAt: now,
           expiresAt,
           t3ReceiptId: invocation.t3InvokeId
-        }
+        },
+        include: { space: { select: { name: true, type: true } } }
       });
 
       await tx.t3TelemetryLog.create({
@@ -248,11 +289,75 @@ export async function journeyRoutes(app: FastifyInstance): Promise<void> {
       data: { status: "COMPLETED_SAFE", closedAt }
     });
 
+    if (journey.spaceId && journey.mode === "REAL") {
+      const space = await prisma.space.findUnique({
+        where: { id: journey.spaceId },
+        include: {
+          members: {
+            where: { status: "VERIFIED" },
+            select: { userId: true }
+          }
+        }
+      });
+      if (space) {
+        const recipients = space.members
+          .map((m) => m.userId)
+          .filter((id): id is string => Boolean(id) && id !== user.id);
+        if (recipients.length > 0) {
+          void sendPushToUsers(recipients, {
+            title: `Cifrate · ${space.name}`,
+            body: `${user.aliasPublic} confirmó llegada segura.`,
+            url: `/vault/spaces?id=${encodeURIComponent(space.id)}`,
+            tag: `cifrate-journey-ok-${journey.id}`
+          });
+        }
+      }
+    }
+
     const okRes: CheckinJourneyResponse = {
       status: "COMPLETED_SAFE",
       message: "Llegada confirmada. Trayecto finalizado."
     };
     return reply.code(200).send(okRes);
+  });
+
+  app.post("/api/journeys/:id/extend", async (request, reply) => {
+    const auth = await requireAuth(request, reply);
+    if (!auth) return;
+
+    const paramsSchema = z.object({ id: z.string().min(4) });
+    const pParsed = paramsSchema.safeParse(request.params);
+    const bParsed = extendSchema.safeParse(request.body ?? {});
+    if (!pParsed.success || !bParsed.success) {
+      return reply.code(400).send({ error: "Solicitud inválida" });
+    }
+
+    const existing = await prisma.safeJourney.findFirst({
+      where: {
+        id: pParsed.data.id,
+        userId: auth.userId,
+        status: "ACTIVE"
+      }
+    });
+    if (!existing) {
+      return reply.code(404).send({ error: "Trayecto activo no encontrado" });
+    }
+
+    const baseTime = Math.max(Date.now(), existing.expiresAt.getTime());
+    const nextExpiresAt = new Date(
+      baseTime + bParsed.data.addMinutes * 60_000
+    );
+
+    const updated = await prisma.safeJourney.update({
+      where: { id: existing.id },
+      data: {
+        expiresAt: nextExpiresAt,
+        durationMinutes: existing.durationMinutes + bParsed.data.addMinutes
+      },
+      include: { space: { select: { name: true, type: true } } }
+    });
+
+    return reply.code(200).send(toJourneyDto(updated));
   });
 
   app.post("/api/journeys/:id/cancel", async (request, reply) => {

@@ -3,9 +3,11 @@ import type {
   AcceptInviteResponse,
   ActiveJourneyResponse,
   AgentPolicyDto,
+  BatchCreateSpaceAlertsRequest,
   CamouflagePreset,
   CheckinJourneyRequest,
   CheckinJourneyResponse,
+  CreateSpaceAlertRuleRequest,
   CreateSpaceInviteRequest,
   CreateSpaceInviteResponse,
   CreateSpacePostRequest,
@@ -14,6 +16,7 @@ import type {
   EmergencyOverviewResponse,
   EvidenceBlobResponse,
   EvidenceRecordDto,
+  ExtendJourneyRequest,
   GoogleAuthRequest,
   GoogleAuthResponse,
   InviteContactRequest,
@@ -28,12 +31,14 @@ import type {
   PushPublicKeyResponse,
   PushStatusResponse,
   PushTestResponse,
+  QuickSpaceAlertsResponse,
   RegisterDidRequest,
   RegisterDidResponse,
   SafeJourneyDto,
   SavePolicyRequest,
   SavePushSubscriptionRequest,
   SealEvidenceRequest,
+  SpaceAlertRuleDto,
   SpaceDetailResponse,
   SpaceMemberDto,
   SpacePostDto,
@@ -42,11 +47,14 @@ import type {
   T3MetricsResponse,
   TransferSpaceOwnerRequest,
   TriggerEmergencyRequest,
+  TriggerSpaceAlertRequest,
+  TriggerSpaceAlertResponse,
   TrustedContactDto,
   UnlockRequest,
   UnlockResponse,
   UpdateCamouflageRequest,
   UpdateContactPhoneRequest,
+  UpdateSpaceAlertRuleRequest,
   UpdateSpaceMemberRoleRequest,
   UpdateSpaceRequest,
   UpdateWhistleblowCaseRequest,
@@ -233,6 +241,20 @@ export const apiClient = {
       `/api/journeys/${encodeURIComponent(journeyId)}/cancel`,
       {
         method: "POST"
+      },
+      true
+    );
+  },
+
+  extendJourney(
+    journeyId: string,
+    body: ExtendJourneyRequest = { addMinutes: 15 }
+  ): Promise<SafeJourneyDto> {
+    return requestJson<SafeJourneyDto>(
+      `/api/journeys/${encodeURIComponent(journeyId)}/extend`,
+      {
+        method: "POST",
+        body: JSON.stringify(body)
       },
       true
     );
@@ -543,6 +565,69 @@ export const apiClient = {
       `/api/spaces/${encodeURIComponent(spaceId)}/posts/${encodeURIComponent(postId)}/case`,
       {
         method: "PATCH",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  listQuickSpaceAlerts(): Promise<QuickSpaceAlertsResponse> {
+    return requestJson<QuickSpaceAlertsResponse>(
+      "/api/spaces/quick-alerts",
+      {},
+      true
+    );
+  },
+
+  createSpaceAlerts(
+    spaceId: string,
+    body: CreateSpaceAlertRuleRequest | BatchCreateSpaceAlertsRequest
+  ): Promise<{ alertRules: SpaceAlertRuleDto[] }> {
+    return requestJson<{ alertRules: SpaceAlertRuleDto[] }>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/alerts`,
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  updateSpaceAlert(
+    spaceId: string,
+    alertId: string,
+    body: UpdateSpaceAlertRuleRequest
+  ): Promise<SpaceAlertRuleDto> {
+    return requestJson<SpaceAlertRuleDto>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/alerts/${encodeURIComponent(alertId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  deleteSpaceAlert(
+    spaceId: string,
+    alertId: string
+  ): Promise<{ deleted: boolean }> {
+    return requestJson<{ deleted: boolean }>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/alerts/${encodeURIComponent(alertId)}`,
+      { method: "DELETE" },
+      true
+    );
+  },
+
+  triggerSpaceAlert(
+    spaceId: string,
+    alertId: string,
+    body: TriggerSpaceAlertRequest
+  ): Promise<TriggerSpaceAlertResponse> {
+    return requestJson<TriggerSpaceAlertResponse>(
+      `/api/spaces/${encodeURIComponent(spaceId)}/alerts/${encodeURIComponent(alertId)}/trigger`,
+      {
+        method: "POST",
         body: JSON.stringify(body)
       },
       true
