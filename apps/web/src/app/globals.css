@@ -16,3 +16,25 @@ body {
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+.cifrate-grain {
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.045) 1px,
+    transparent 0
+  );
+  background-size: 22px 22px;
+}
+
+@keyframes cifrate-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-cifrate-float {
+  animation: cifrate-float 7s ease-in-out infinite;
+}
