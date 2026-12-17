@@ -1,4 +1,4 @@
-const CACHE_NAME = "cifrate-v5";
+const CACHE_NAME = "cifrate-v6";
 const PRECACHE_URLS = [
   "/",
   "/manifest.json",

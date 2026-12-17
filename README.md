@@ -87,7 +87,7 @@ Cifrate/
 │   ├── src/app/verify/             # Verificador público Zero-Knowledge (Sellos TEE + VCs / Space DIDs)
 │   ├── src/app/vault/drill/        # Simulacro Guiado de 2 minutos (/vault/drill)
 │   ├── src/app/privacy & terms/    # Páginas legales bilingües (/privacy y /terms)
-│   └── android/                    # Proyecto Android Gradle (cifrate-v3.1-debug.apk)
+│   └── android/                    # Proyecto Android Gradle (cifrate-v3.2-debug.apk)
 ├── contracts/cifrate-safety-tee/   # Contrato Rust WASM (wasm32-wasip2) para enclave T3N
 ├── docker-compose.yml              # PostgreSQL 16 local (puerto 5433)
 └── render.yaml                     # Blueprint de despliegue público (DB + API Docker + Web Static)
@@ -138,7 +138,7 @@ npm run dev
 ## 7. Móvil: iPhone (iOS PWA) y APK Android (`Capacitor 7`)
 
 * **iPhone (Safari PWA):** Abre `https://cifrate-nu.vercel.app` → *Compartir* → *Agregar a inicio* (sin historial en App Store; incluye soporte Web Push PWA en iOS 16.4+).
-* **Android APK (`cifrate-v3.1-debug.apk`):** `10,261,317` bytes · `SHA-256`: `6C7F1E6528AAAF2E9E3E70AB6972F98DB190F095B05B26FC46D2924E6AAC621F`. Integra `@capacitor/camera` (`saveToGallery: false`), `@capacitor/geolocation` y `@capacitor/haptics`.
+* **Android APK (`cifrate-v3.2-debug.apk`):** `10,284,931` bytes · `SHA-256`: `BE7B74A56E3467E42A3AD5E47CA10F3ECC8CA3C8328071E73C79BAF8FDA8D625`. Integra `@capacitor/camera` (`saveToGallery: false`), `@capacitor/geolocation` y `@capacitor/haptics`.
 
 ```powershell
 $env:NEXT_PUBLIC_API_URL = "https://cifrate-api.onrender.com"
