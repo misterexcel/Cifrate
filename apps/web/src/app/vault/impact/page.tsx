@@ -5,11 +5,15 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Cpu,
+  Database,
   Fingerprint,
   Layers,
+  Lock,
   PlayCircle,
   RefreshCw,
-  ShieldCheck
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles
 } from "lucide-react";
 import type { T3MetricsResponse } from "@cifrate/shared";
 import { QuickExitBar } from "@/components/QuickExitBar";
@@ -159,6 +163,179 @@ export default function ImpactDashboardPage() {
                 </span>
               </div>
             </section>
+
+            {metrics.guardianMetrics && (
+              <section className="space-y-3 rounded-2xl border border-indigo-500/30 bg-slate-900 p-4 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-indigo-300">
+                    <Database className="h-4 w-4" />
+                    {t("T3N KV Map & Guardian AI", "T3N KV Map & Guardian AI")}
+                  </div>
+                  <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-teal-300">
+                    {metrics.guardianMetrics.storageMode === "t3n_tee"
+                      ? "TEE LIVE"
+                      : "LOCAL FALLBACK"}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-amber-200">
+                    <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                    {t(
+                      "Sesiones / DIDs Demo (Modo Sandbox):",
+                      "Demo Sessions / DIDs (Sandbox Mode):"
+                    )}
+                  </span>
+                  <span className="font-mono text-sm font-bold text-amber-300">
+                    {metrics.guardianMetrics.sandboxSessionsCount ?? 0}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+                    <div className="text-[11px] text-slate-400">
+                      {t("Registros T3N KV", "T3N KV Records")}
+                    </div>
+                    <div className="mt-1 text-2xl font-bold text-white">
+                      {metrics.guardianMetrics.kvRecordsCount.total}
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] text-slate-400">
+                      <div>
+                        {t("Salud", "Health")}:{" "}
+                        <span className="text-slate-200">
+                          {metrics.guardianMetrics.kvRecordsCount["profile:health"]}
+                        </span>{" "}
+                        · {t("Lugares", "Places")}:{" "}
+                        <span className="text-slate-200">
+                          {metrics.guardianMetrics.kvRecordsCount["context:location_pins"]}
+                        </span>
+                      </div>
+                      <div>
+                        {t("Horarios", "Schedule")}:{" "}
+                        <span className="text-slate-200">
+                          {metrics.guardianMetrics.kvRecordsCount["context:schedule"]}
+                        </span>{" "}
+                        · {t("Políticas", "Policies")}:{" "}
+                        <span className="text-slate-200">
+                          {metrics.guardianMetrics.kvRecordsCount["permissions:guardian"]}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+                    <div className="flex items-center gap-1 text-[11px] text-slate-400">
+                      <ShieldAlert className="h-3.5 w-3.5 text-sky-400" />
+                      {t("Alertas Guardian AI", "Guardian AI Dispatches")}
+                    </div>
+                    <div className="mt-1 text-2xl font-bold text-white">
+                      {metrics.guardianMetrics.guardianDispatchesCount}
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-[10px] text-slate-400">
+                      <div>
+                        {t("Llaves leídas", "Keys read")}:{" "}
+                        <span className="text-emerald-300">
+                          {metrics.guardianMetrics.totalKeysRead}
+                        </span>
+                      </div>
+                      <div>
+                        {t("Bloqueadas", "Blocked")}:{" "}
+                        <span className="text-rose-300">
+                          {metrics.guardianMetrics.totalKeysBlocked}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[11px]">
+                  <span className="text-slate-400">
+                    {t("Enrutamiento por destinatario:", "Routing by recipient:")}
+                  </span>
+                  <span className="font-mono text-slate-200">
+                    H:{metrics.guardianMetrics.byRecipient.hospital} · P:
+                    {metrics.guardianMetrics.byRecipient.police} · IC:
+                    {metrics.guardianMetrics.byRecipient.inner_circle}
+                  </span>
+                </div>
+
+                <div className="space-y-2 border-t border-slate-800 pt-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-200">
+                      <Lock className="h-3.5 w-3.5 text-teal-400" />
+                      {t(
+                        "Últimos eventos auditables (sin datos en claro)",
+                        "Recent auditable events (zero plaintext)"
+                      )}
+                    </span>
+                    <Link
+                      href="/vault/guardian"
+                      className="text-[11px] font-semibold text-sky-300 hover:underline"
+                    >
+                      {t("Configurar / Simular →", "Configure / Simulate →")}
+                    </Link>
+                  </div>
+
+                  {metrics.guardianMetrics.recentAuditLogs.length === 0 ? (
+                    <p className="rounded-xl border border-slate-800 bg-slate-950 p-3 text-center text-[11px] text-slate-500">
+                      {t(
+                        "Sin simulaciones del Guardian AI todavía. Ejecuta una desde Bóveda Privada & Guardian AI.",
+                        "No Guardian AI simulations yet. Run one from Private Vault & Guardian AI."
+                      )}
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {metrics.guardianMetrics.recentAuditLogs
+                        .slice(0, 5)
+                        .map((log) => (
+                          <div
+                            key={log.dispatchId}
+                            className="space-y-1.5 rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-[11px]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono font-semibold text-sky-300">
+                                {log.dispatchId}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {log.incidentType} · {log.mode}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {log.keysReadFromKv.map((k) => (
+                                <span
+                                  key={`r-${log.dispatchId}-${k}`}
+                                  className="rounded bg-emerald-950/70 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300"
+                                >
+                                  READ: {k}
+                                </span>
+                              ))}
+                              {log.keysDeniedByPolicy.map((k) => (
+                                <span
+                                  key={`b-${log.dispatchId}-${k}`}
+                                  className="rounded bg-rose-950/70 px-1.5 py-0.5 font-mono text-[10px] text-rose-300"
+                                >
+                                  BLOCKED: {k}
+                                </span>
+                              ))}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-400">
+                              {log.recipientAudits.map((r) => (
+                                <span
+                                  key={`${log.dispatchId}-${r.recipient}`}
+                                  className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5"
+                                >
+                                  {r.recipient}: {r.keysShared.length}{" "}
+                                  {t("llaves", "keys")}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
 
             <section className="space-y-1.5 rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4 text-xs">
               <div className="flex items-center gap-1.5 font-semibold text-emerald-300">

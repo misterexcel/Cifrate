@@ -1,11 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import type { T3MetricsResponse } from "@cifrate/shared";
+import { getGuardianImpactSummary } from "../guardian/guardian-ai.service.js";
+import { getSandboxSessionsCount } from "../guardian/guardian-sandbox.js";
 import { prisma } from "../lib/prisma.js";
-import { getT3Gateway } from "../t3/index.js";
+import { getT3Gateway, getT3nKvService } from "../t3/index.js";
 
 export async function metricsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/metrics/t3", async (_request, reply) => {
     const t3 = getT3Gateway();
+    const kv = getT3nKvService();
+    const guardianSummary = getGuardianImpactSummary();
     const [
       usersCount,
       verifiedGuardiansCount,
@@ -60,6 +64,16 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
       ),
       t3Runtime: t3.getStatus(),
       t3LiveLedger,
+      guardianMetrics: {
+        storageMode: kv.getStorageMode(),
+        sandboxSessionsCount: getSandboxSessionsCount(),
+        kvRecordsCount: kv.getRecordsCounts(),
+        guardianDispatchesCount: guardianSummary.totalDispatches,
+        totalKeysRead: guardianSummary.totalKeysRead,
+        totalKeysBlocked: guardianSummary.totalKeysBlocked,
+        byRecipient: guardianSummary.byRecipient,
+        recentAuditLogs: guardianSummary.recentAuditLogs
+      },
       generatedAt: new Date().toISOString()
     };
 

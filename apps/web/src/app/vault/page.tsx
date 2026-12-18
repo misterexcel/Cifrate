@@ -535,6 +535,29 @@ export default function VaultHomePage() {
         {/* Accesos rápidos compactos (2x2) */}
         <section className="grid grid-cols-2 gap-2.5">
           <Link
+            href="/vault/guardian"
+            className="flex items-center justify-between rounded-2xl border border-sky-400/40 bg-gradient-to-r from-sky-950/60 to-slate-900 p-4 transition hover:border-sky-300/70"
+          >
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-sky-500/20 p-2.5 text-sky-300">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">
+                  {t("Bóveda Privada & Guardian AI", "Private Vault & Guardian AI")}
+                </h2>
+                <p className="text-xs text-slate-300">
+                  {t(
+                    "Salud, ubicaciones, horarios y permisos granulares T3N KV",
+                    "Health, locations, schedule & granular T3N KV permissions"
+                  )}
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-sky-300" />
+          </Link>
+
+          <Link
             href="/vault/spaces"
             className="rounded-2xl border border-teal-500/30 bg-slate-900 p-3.5 transition hover:border-teal-400/60"
           >

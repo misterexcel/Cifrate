@@ -1,3 +1,5 @@
+import type { GuardianMetricsSnapshot } from "./t3n-kv.js";
+
 export type ExecutionMode = "REAL" | "SIMULATION";
 
 export type ContactStatus = "INVITED" | "VERIFIED" | "REVOKED";
@@ -321,6 +323,7 @@ export interface T3MetricsResponse {
   totalCreditsConsumed: number;
   t3Runtime: T3GatewayStatus;
   t3LiveLedger?: T3LiveLedgerSummary | null;
+  guardianMetrics?: GuardianMetricsSnapshot;
   generatedAt: string;
 }
 

@@ -12,6 +12,7 @@ import type {
   CreateSpaceInviteResponse,
   CreateSpacePostRequest,
   CreateSpaceRequest,
+  DispatchGuardianAlertResult,
   EmergencyEventDto,
   EmergencyOverviewResponse,
   EvidenceBlobResponse,
@@ -19,6 +20,7 @@ import type {
   ExtendJourneyRequest,
   GoogleAuthRequest,
   GoogleAuthResponse,
+  GuardianVaultStateResponse,
   InviteContactRequest,
   InviteContactResponse,
   InvitePreviewResponse,
@@ -35,14 +37,18 @@ import type {
   RegisterDidRequest,
   RegisterDidResponse,
   SafeJourneyDto,
+  SaveGuardianKvRequest,
+  SaveGuardianKvResponse,
   SavePolicyRequest,
   SavePushSubscriptionRequest,
   SealEvidenceRequest,
+  SimulateGuardianAlertRequest,
   SpaceAlertRuleDto,
   SpaceDetailResponse,
   SpaceMemberDto,
   SpacePostDto,
   SpaceSummaryDto,
+  StartGuardianSandboxResponse,
   StartJourneyRequest,
   T3MetricsResponse,
   TransferSpaceOwnerRequest,
@@ -632,5 +638,45 @@ export const apiClient = {
       },
       true
     );
+  },
+
+  getGuardianVault(): Promise<GuardianVaultStateResponse> {
+    return requestJson<GuardianVaultStateResponse>(
+      "/api/guardian/vault",
+      {},
+      true
+    );
+  },
+
+  saveGuardianKv(
+    body: SaveGuardianKvRequest
+  ): Promise<SaveGuardianKvResponse> {
+    return requestJson<SaveGuardianKvResponse>(
+      "/api/guardian/kv",
+      {
+        method: "PUT",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  simulateGuardianAlert(
+    body: SimulateGuardianAlertRequest
+  ): Promise<DispatchGuardianAlertResult> {
+    return requestJson<DispatchGuardianAlertResult>(
+      "/api/guardian/simulate",
+      {
+        method: "POST",
+        body: JSON.stringify(body)
+      },
+      true
+    );
+  },
+
+  startGuardianSandbox(): Promise<StartGuardianSandboxResponse> {
+    return requestJson<StartGuardianSandboxResponse>("/api/guardian/sandbox", {
+      method: "POST"
+    });
   }
 };
