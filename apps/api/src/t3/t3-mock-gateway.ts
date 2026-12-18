@@ -17,6 +17,7 @@ import type {
 export class T3MockGateway implements IT3Gateway {
   private ready = false;
   private readonly envName: string;
+  private readonly kvStore = new Map<string, string>();
 
   constructor(envName: string) {
     this.envName = envName;
@@ -99,5 +100,19 @@ export class T3MockGateway implements IT3Gateway {
       t3Timestamp: stamp,
       creditsConsumed: 2.5
     };
+  }
+
+  async kvGet(didT3n: string, key: string): Promise<string | null> {
+    const scopedKey = `${didT3n.trim()}::${key.trim()}`;
+    return this.kvStore.get(scopedKey) ?? null;
+  }
+
+  async kvSet(
+    didT3n: string,
+    key: string,
+    serializedValue: string
+  ): Promise<void> {
+    const scopedKey = `${didT3n.trim()}::${key.trim()}`;
+    this.kvStore.set(scopedKey, serializedValue);
   }
 }

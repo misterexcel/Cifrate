@@ -65,6 +65,7 @@ export class T3LiveGateway implements IT3Gateway {
   private contractName: string | undefined;
   private trustAnchorVerified = false;
   private guardiansMapReady = false;
+  private vaultKvMapReady = false;
   private ready = false;
   private initStep = "idle";
   private lastError: string | undefined;
@@ -225,6 +226,37 @@ export class T3LiveGateway implements IT3Gateway {
       }
     }
     this.guardiansMapReady = true;
+  }
+
+  private async ensureVaultKvMap(): Promise<void> {
+    if (this.vaultKvMapReady) {
+      return;
+    }
+    const { tenantClient } = this.ensureReady();
+    const contractId = env.T3N_CONTRACT_ID ? Number(env.T3N_CONTRACT_ID) : null;
+    const acl =
+      contractId && Number.isFinite(contractId)
+        ? {
+            readers: { only: [contractId] },
+            writers: { only: [contractId] }
+          }
+        : {
+            readers: { only: [] as number[] },
+            writers: { only: [] as number[] }
+          };
+
+    try {
+      await tenantClient.maps.create({
+        tail: "vault-kv",
+        visibility: "private",
+        ...acl
+      });
+    } catch (err) {
+      if (!/already.?exists/i.test(String((err as Error).message))) {
+        throw err;
+      }
+    }
+    this.vaultKvMapReady = true;
   }
 
   private ensureReady(): {
@@ -438,5 +470,23 @@ export class T3LiveGateway implements IT3Gateway {
       t3Timestamp,
       creditsConsumed: 2.5
     };
+  }
+
+  async kvGet(didT3n: string, key: string): Promise<string | null> {
+    const { tenantClient } = this.ensureReady();
+    await this.ensureVaultKvMap();
+    const scopedKey = `${didT3n.trim()}::${key.trim()}`;
+    return await tenantClient.maps.entryGet("vault-kv", scopedKey);
+  }
+
+  async kvSet(
+    didT3n: string,
+    key: string,
+    serializedValue: string
+  ): Promise<void> {
+    const { tenantClient } = this.ensureReady();
+    await this.ensureVaultKvMap();
+    const scopedKey = `${didT3n.trim()}::${key.trim()}`;
+    await tenantClient.maps.entrySet("vault-kv", scopedKey, serializedValue);
   }
 }

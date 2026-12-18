@@ -60,6 +60,11 @@ export interface SealEvidenceHashResult {
   creditsConsumed: number;
 }
 
+export interface T3KvEntryResult {
+  key: string;
+  value: string | null;
+}
+
 export interface IT3Gateway {
   init(): Promise<void>;
   getStatus(): T3GatewayStatus;
@@ -77,4 +82,6 @@ export interface IT3Gateway {
   sealEvidenceHash(
     input: SealEvidenceHashInput
   ): Promise<SealEvidenceHashResult>;
+  kvGet(didT3n: string, key: string): Promise<string | null>;
+  kvSet(didT3n: string, key: string, serializedValue: string): Promise<void>;
 }

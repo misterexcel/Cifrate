@@ -7,6 +7,7 @@ import { authRoutes } from "./routes/auth.js";
 import { circleRoutes } from "./routes/circle.js";
 import { emergencyRoutes } from "./routes/emergency.js";
 import { evidenceRoutes } from "./routes/evidence.js";
+import { guardianRoutes } from "./routes/guardian.js";
 import { healthRoutes } from "./routes/health.js";
 import { journeyRoutes } from "./routes/journeys.js";
 import { metricsRoutes } from "./routes/metrics.js";
@@ -39,6 +40,7 @@ async function bootstrap(): Promise<void> {
   await app.register(emergencyRoutes);
   await app.register(journeyRoutes);
   await app.register(evidenceRoutes);
+  await app.register(guardianRoutes);
   await app.register(metricsRoutes);
   await app.register(pushRoutes);
   await app.register(spaceRoutes);

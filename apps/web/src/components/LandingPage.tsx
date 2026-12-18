@@ -21,6 +21,7 @@ import {
   PlayCircle,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Trophy,
   Users,
   X
@@ -32,7 +33,7 @@ import {
 } from "@cifrate/shared";
 import { apiClient } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n";
-import { getSessionToken } from "@/lib/session";
+import { getSessionToken, saveSandboxSession } from "@/lib/session";
 import { IosInstallBanner } from "./IosInstallBanner";
 import { LanguageToggle } from "./LanguageToggle";
 import { PinPadModal } from "./PinPadModal";
@@ -43,6 +44,8 @@ export function LandingPage() {
   const router = useRouter();
   const { t, region, setRegion } = useI18n();
   const [modalOpen, setModalOpen] = useState(false);
+  const [startingSandbox, setStartingSandbox] = useState(false);
+  const [sandboxError, setSandboxError] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<T3MetricsResponse | null>(null);
   const [phoneTab, setPhoneTab] = useState<PhoneTab>("vault");
   const [simMode, setSimMode] = useState<"SIMULATION" | "REAL">("SIMULATION");
@@ -210,6 +213,27 @@ export function LandingPage() {
     setModalOpen(true);
   }
 
+  async function handleStartSandbox() {
+    setSandboxError(null);
+    setStartingSandbox(true);
+    try {
+      const res = await apiClient.startGuardianSandbox();
+      saveSandboxSession(res.didT3n, res.sessionToken);
+      router.push("/vault/guardian?demo=1");
+    } catch (err) {
+      setSandboxError(
+        err instanceof Error
+          ? err.message
+          : t(
+              "No se pudo iniciar el Modo Demo. Intenta nuevamente.",
+              "Could not start Demo Mode. Please try again."
+            )
+      );
+    } finally {
+      setStartingSandbox(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F7F4] text-[#0B1220] selection:bg-teal-700 selection:text-white">
       {/* Franja utilitaria superior — Líneas 1 toque (CL / Global) */}
@@ -356,6 +380,18 @@ export function LandingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </button>
 
+                <button
+                  type="button"
+                  disabled={startingSandbox}
+                  onClick={() => void handleStartSandbox()}
+                  className="inline-flex items-center gap-2 rounded-full border border-sky-600/40 bg-sky-50 px-6 py-3.5 text-sm font-bold text-sky-900 shadow-sm transition hover:bg-sky-100 active:scale-95 disabled:opacity-60"
+                >
+                  <Sparkles className="h-4 w-4 text-sky-700" />
+                  {startingSandbox
+                    ? t("Preparando Sandbox...", "Preparing Sandbox...")
+                    : t("Probar Modo Demo / Sandbox", "Try Demo / Sandbox Mode")}
+                </button>
+
                 <Link
                   href="/vault/impact"
                   className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-[#0B1220] transition hover:border-slate-400 hover:bg-slate-50"
@@ -363,15 +399,13 @@ export function LandingPage() {
                   <BarChart3 className="h-4 w-4 text-teal-700" />
                   {t("Ver métricas T3 en vivo", "Live T3 Metrics")}
                 </Link>
-
-                <Link
-                  href="/vault/drill"
-                  className="inline-flex items-center gap-2 rounded-full border border-teal-700/30 bg-teal-50 px-5 py-3.5 text-sm font-semibold text-teal-900 transition hover:bg-teal-100"
-                >
-                  <PlayCircle className="h-4 w-4 text-teal-700" />
-                  {t("Simulacro 2 min", "2-Min Drill")}
-                </Link>
               </div>
+
+              {sandboxError && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-800">
+                  {sandboxError}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
                 <a
