@@ -1,157 +1,184 @@
-# Cifrate — Sovereign Circles Ecosystem, Coercion-Resistant Safety & E2EE Forensic Vault on Terminal 3 TEE
+# Cifrate
 
-> **Hackathon:** Terminal 3 Build+Scale Agent Micro Grant (DoraHacks — deadline Dec 24, 2026)  
-> **Live Web / PWA Demo:** https://cifrate-nu.vercel.app  
-> **Public Zero-Knowledge Verifier:** https://cifrate-nu.vercel.app/verify  
-> **Live T3N Metrics Dashboard:** https://cifrate-nu.vercel.app/vault/impact  
-> **API Healthcheck (`T3N Testnet` live):** https://cifrate-api.onrender.com/health  
-> **Architecture Spec:** [`ARCHITECTURE_AND_PLAN.md`](./ARCHITECTURE_AND_PLAN.md)
+Plataforma de **protección personal y comunitaria ante emergencias con privacidad verificable**, construida sobre enclaves de ejecución confiable (**Terminal 3 TEE**) e identidad soberana **`did:t3n`**.
 
----
+> Diseñada para operar bajo escenarios de riesgo real o coacción, aplicando principio de **mínimo privilegio** (Zero-Plaintext), enrutamiento diferenciado con **Guardian AI** y telemetría auditable para el **Terminal 3 Build & Scale Grant**.
 
-## English Overview (For Global Users & Hackathon Judges)
-
-**Cifrate** is a mobile-first **Sovereign Circles & Confidential Forensics Ecosystem** built in Santiago, Chile for the world (`ES / EN` auto-detection based on browser locale, with `CL` `1455/133/134/149` and `Global` `911/112/988/116006` emergency helplines).
-
-Using a single **`did:t3n`** sovereign identity (created passwordlessly or linked optionally with Google OIDC), users can manage multiple verified spaces and protect evidence inside **Terminal 3 (`T3N`) hardware TEE enclaves**:
-
-* **Personal Protection (Flagship):** Optional disguise (`Clima Santiago` via Open-Meteo or functional `Calculator`), `Quick Exit` (`Esc`), **Normal vs. Duress PIN** (`scrypt`-hashed; Duress shows a harmless decoy screen while silently triggering `REAL` TEE escalation + WhatsApp alerts), monitored **Accompany Me** journeys (15/30/60 min with 15s server watchdog), and in-RAM E2EE evidence capture.
-* **Multi-Space Ecosystem (`/vault/spaces`, `/join`, & `/vault/credentials`):**
-  * **Protection (`max 5`):** 1-use invites + `GUARDIANA_AUTORIZADA` VCs.
-  * **Family & Friends (`max 15`):** `MIEMBRO_FAMILIA` VCs + one-tap `"Arrived safely"` check-ins.
-  * **Neighbors & Communities (`max 100`):** Reusable group **QR codes** (generated 100% locally) + `VECINO_VERIFICADO` VCs + TEE-sealed community alerts.
-  * **Sports Clubs & DAOs (`max 250`):** Reusable group QR + `SOCIO_CLUB_DAO` VCs + official notices, TEE-sealed meeting minutes, and verifiable polls.
-  * **Enterprise & Compliance (`max 500`):** Every Space provisions its own **Sovereign Space DID (`spaceDidT3n`)** as VC issuer (`COLABORADOR_VERIFICADO`), combining **Zero-Knowledge Anonymous Whistleblowing** (`WHISTLEBLOW`, ref. Ley Karin — visible only to `OWNER`/`ADMIN`, stripping `authorUserId` from DB while proving membership via TEE) with a TEE-sealed **Case Management Tray** (`RECEIVED` → `IN_REVIEW` → `RESOLVED`), field check-ins, and `ADMIN` role management.
-* **Full `OWNER` Space Governance (`/vault/spaces` & `/join`):** `OWNER`s can edit Space metadata & capacity limits (`PATCH /api/spaces/:spaceId`), revoke compromised QRs/invites with one click, search/filter verified members, transfer `OWNER` ownership to an `ADMIN`, or safely delete non-primary Spaces. In `/join`, QR invitees can optionally create a PIN-protected Cifrate account in **1 step** to jump straight into their Space and VC Wallet.
-* **Verifiable Credential Wallet (`/vault/credentials`) & Public VC/Space DID Verifier (`/verify`):** Users can view their `did:t3n` and Space VCs with scannable verification QR codes, and any third party can validate VCs (`VERIFIED` / `REVOKED`) or resolve a `spaceDidT3n` publicly in Zero-Knowledge mode.
-* **Discreet Web Push Notifications (`VAPID` + PWA Service Worker):** Instant lock-screen-safe alerts for `REAL`/`DURESS` emergencies, `JOURNEY_TIMEOUT` escalations, confidential whistleblows (`OWNER`/`ADMIN` only), neighbor alerts, and family check-ins, configurable in `/vault/settings`.
-* **100% Bilingual Vault (`ES / EN`):** Auto-detected browser localization with persistent `ES / EN` & `CL / Global` selectors across the landing page, legal pages, `/verify`, `/join`, and every Vault screen.
-* **Forensic E2EE Vault & `/verify`:** Audio, photo (`saveToGallery: false` on Android Capacitor), and incident logs encrypted in **browser RAM (`AES-256-GCM`)**, persisted as opaque `BYTEA` `.enc` blobs in PostgreSQL, exportable as **printable PDF + verifiable JSON** certificates, decryptable locally in RAM, and publicly verifiable without login at **`/verify`**.
-* **2-Minute Guided Drill (`/vault/drill`):** Safe `SIMULATION`-mode walkthrough executing real T3N `createIdentity`, `fanOutGrant`, `invoke()`, `sealEvidenceHash`, and `/api/evidence/verify` without alerting real contacts.
+- **Arquitectura técnica y diagrama de flujo:** [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
+- **Recorrido funcional y casos de prueba:** [`docs/FEATURES.md`](./docs/FEATURES.md)
 
 ---
 
-## 1. Integración Verificable con Terminal 3 (`T3N Testnet`)
+## 1. Resumen ejecutivo
 
-Todo `@terminal3/t3n-sdk` está estrictamente aislado en el backend Node ESM (`apps/api/src/t3/t3-live-gateway.ts`); el frontend Web/Capacitor nunca importa el SDK ni expone llaves privadas.
+En situaciones de emergencia —violencia doméstica, riesgo en trayectos nocturnos, urgencias médicas o incidentes comunitarios— las soluciones tradicionales suelen obligar a elegir entre **pedir ayuda rápido** o **proteger la privacidad**: exponen historiales médicos, ubicaciones frecuentes o redes de apoyo en texto plano a servidores centrales o a destinatarios que no necesitan esos datos.
 
-| Capacidad | Implementación real en T3N | Impacto en tracción T3 |
+**Cifrate** resuelve este problema combinando tres capas:
+
+1. **Identidad soberana (`did:t3n`) y privacidad verificable en Terminal 3 TEE:** cada usuaria y cada Espacio provisiona un identificador `did:t3n` en la red Terminal 3 (`@terminal3/t3n-sdk`, estrictamente aislado en el backend). Las políticas de emergencia, el sellado forense de evidencia y los datos privados estructurados (salud, pines de ubicación, agenda y matriz de permisos) se operan sobre el enclave TEE y el **T3N KV Map**.
+2. **Enrutamiento diferenciado con Guardian AI (mínimo privilegio):** ante una alerta o simulación, el motor `dispatchGuardianAlert` evalúa la política granular `permissions:guardian` en modo *fail-closed* y genera payloads aislados por destinatario (por ejemplo, entregando `profile:health` al hospital y bloqueándolo para policía o círculo cercano salvo autorización explícita).
+3. **Resiliencia operativa y protección bajo coacción:** incluye **PIN Normal vs. PIN de Coacción (`DURESS`)** almacenados como hashes `scrypt`, **Quick Exit** instantáneo (`Esc` o botón flotante), modo **Sandbox / Demo en 1 clic**, **Space Alerts** configurables por comunidad, notificaciones **Web Push (VAPID)** y despacho híbrido por **Meta WhatsApp Cloud API** (con modo `fallback` verificable cuando no hay credenciales).
+
+---
+
+## 2. Mapa de funcionalidades y rutas del frontend
+
+El frontend (`apps/web`, Next.js App Router con `output: 'export'` + PWA + Capacitor 7 Android) organiza la experiencia en rutas públicas y vistas protegidas dentro de `/vault`:
+
+### Rutas principales del producto
+
+| Ruta | Funcionalidad | Detalle |
 | :--- | :--- | :--- |
-| **Identidad Soberana (`did:t3n`)** | `createIdentity` provisiona un `did:t3n` real en T3N vía `handshake()` + `authenticate()` con llave efímera en RAM (destruida con `fill(0)` + `signOut()`). Cada Espacio provisiona además su propio **`spaceDidT3n`** emisor de VCs. | **Efecto multiplicador 4x–500x:** 1 usuario + guardianas + Espacios soberanos (Familia, Vecinos, Clubes/DAOs, Empresas). |
-| **Ecosistema Multi-Espacio + Wallet VC** | `Space`, `SpaceMember`, `SpaceInvite` y `SpacePost` permiten crear y unirse vía **QR grupal offline (`/join`)** emitiendo VCs por rol (`T3 Verify`), gestionadas en **`/vault/credentials`** con QR verificable en **`/verify?tab=credential`**. | Incorporación masiva de socios, vecinos y colaboradores con DIDs y VCs reales en T3N. |
-| **Contrato TEE en Rust (WASM)** | `contracts/cifrate-safety-tee` (`v0.1.0`) desplegado en T3N Testnet con funciones `save-policy`, `trigger-emergency` y `seal-evidence`. | Ejecución verificable en enclave TDX / SEV-SNP con consumo real de créditos. |
-| **Agente Delegado (`Agent Command`)** | `updateMemberDelegation` con `fanOutGrant` autoriza al agente a invocar acciones en modos `SIMULATION`, `REAL` y `DURESS`, además de actas, alertas barriales y votaciones en Espacios. | Pruebas seguras en vivo (`SIMULATION`) y **Simulacro Guiado (2 min)** sin falsas alarmas. |
-| **Bóveda Forense E2EE + `/verify`** | Cifrado **AES-256-GCM** y **SHA-256** en RAM antes de enviar; persistencia opaca `BYTEA` en PostgreSQL + descarga `.enc` + descifrado pericial local en RAM + verificador público Zero-Knowledge en `/verify`. | Custodia persistente entre redeploys + certificado pericial PDF/JSON. |
-| **Telemetría en Vivo** | `/api/metrics/t3` y `/vault/impact` consultan `getBalance()` y `getUsage()` directamente en T3N junto a los contadores de PostgreSQL (incluyendo Espacios y miembros VC). | Visibilidad directa de DIDs únicos, operaciones y saldo/cargos T3N. |
+| `/` | Landing y acceso | Presentación bilingüe (`ES / EN`), creación de `did:t3n`, acceso con PIN o Google OIDC y camuflaje opcional (`NONE`, `CLIMA_SANTIAGO`, `CALCULADORA`). |
+| `/vault` | Centro de control de la bóveda | Resumen del `did:t3n`, delegación de política automática, botón de pánico con modos `SIMULATION` / `REAL`, accesos directos a **Space Alerts** activas, trayecto en curso y líneas de emergencia (`CL` / `Global`). |
+| `/vault/guardian` | **Guardian AI**, **T3N KV Map** y **Modo Sandbox / Demo en 1 clic** | Gestión de las 4 llaves privadas (`profile:health`, `context:location_pins`, `context:schedule`, `permissions:guardian`), simulador de despacho diferenciado (`hospital`, `police`, `inner_circle`) y activación del **Modo Demo / Sandbox** en 1 clic con recorrido guiado de 3 pasos. |
+| `/vault/impact` | **Métricas y telemetría TEE** | Panel en vivo conectado a `GET /api/metrics/t3`: `did:t3n` únicos, operaciones y créditos consumidos en enclave, ledger en vivo T3N (`getBalance` / `getUsage`), sesiones Sandbox, registros en T3N KV y auditoría de llaves leídas vs. bloqueadas por Guardian AI. |
+| `/vault/spaces` | Ecosistema Multi-Espacio y **Space Alerts** | Creación y gobierno (`OWNER` / `ADMIN` / `MEMBER`) de Espacios (`PROTECTION`, `FAMILY`, `NEIGHBORS`, `CLUB_DAO`, `ENTERPRISE`), panel de **Space Alerts** (presets + reglas personalizadas, disparables en `SIMULATION` o `REAL`), QR grupales y denuncias confidenciales (`WHISTLEBLOW`). |
+| `/vault/circle` | Círculo de guardianas y WhatsApp | Invitaciones 1-toque `wa.me`, teléfonos cifrados en servidor con AES-256-GCM y emisión de credenciales `GUARDIANA_AUTORIZADA`. |
+| `/vault/journey` | Trayectos *Acompáñame* | Temporizadores de 15 / 30 / 60 min monitoreados cada 15 s por `journey-watchdog.ts`, con cierre por PIN normal o escalamiento silencioso ante PIN de coacción (`DURESS`) o timeout. |
+| `/vault/evidence` | Bóveda forense E2EE | Captura de audio, foto y bitácoras cifradas en RAM del navegador (`AES-256-GCM`), persistencia de blobs `.enc` opacos en PostgreSQL, sellado de hash SHA-256 en TEE y descifrado pericial local. |
+| `/vault/credentials` | Wallet de Verifiable Credentials | Visualización de VCs emitidas por `did:t3n` / `spaceDidT3n` con código QR verificable. |
+| `/vault/drill` | Simulacro guiado (2 min) | Flujo seguro en modo `SIMULATION` para probar identidad, delegación, invocación TEE y verificación sin alertar contactos reales. |
+| `/vault/settings` | Ajustes de seguridad | Selección de camuflaje (`NONE`, `CLIMA_SANTIAGO`, `CALCULADORA`), vinculación opcional con Google OIDC y suscripción a notificaciones Web Push (VAPID). |
+
+### Rutas públicas complementarias
+
+| Ruta | Propósito |
+| :--- | :--- |
+| `/invite` | Aceptación de invitación al círculo de protección personal (`/api/circle/invite-preview` y `/api/circle/accept`). |
+| `/join` | Incorporación grupal a un Espacio mediante enlace o código QR (`/api/spaces/join-preview` y `/api/spaces/join`). |
+| `/verify` | Verificador público Zero-Knowledge de sellos TEE de evidencia (`/api/evidence/verify`) y de credenciales/Espacios (`/api/spaces/verify-credential`). |
+| `/privacy` y `/terms` | Documentación legal bilingüe (`ES / EN`) sobre arquitectura Zero-Plaintext. |
+
+### Capacidades transversales
+
+- **Quick Exit (`QuickExitBar` y `QuickExitListener`):** disponible de forma persistente en todas las pantallas mediante la tecla `Escape` y el botón superior **Salir rápido (Esc)** dentro de `/vault/*`. Limpia `window.sessionStorage` y ejecuta `window.location.replace(...)` hacia `NEXT_PUBLIC_QUICK_EXIT_URL` (por defecto `https://www.meteochile.gob.cl/`), sin dejar entrada de retorno fácil en el historial.
+- **Space Alerts:** reglas configurables por Espacio (hasta 12 por Espacio) con severidad (`INFO`, `URGENT`, `CRITICAL`), audiencia (`ALL_MEMBERS`, `ADMINS_ONLY`), canal (`PUSH` o `WHATSAPP_AND_PUSH`), opción de pulsación sostenida (`requiresHold`) y disparo directo desde `/vault/spaces` o desde el resumen de `/vault`.
+- **WhatsApp Cloud API:** integrado en `apps/api/src/lib/whatsapp.ts` para alertas `REAL` de emergencia, coacción (`DURESS`), vencimiento de trayectos y Space Alerts de tipo `PROTECTION` con canal `WHATSAPP_AND_PUSH`. Soporta envío vía Graph API (texto o plantilla con resolución automática de idioma `WHATSAPP_TEMPLATE_LANG`) y degradación transparente a modo `fallback` verificable cuando no hay credenciales configuradas.
 
 ---
 
-## 2. Seguridad Física, Camuflaje Opcional, WhatsApp Híbrido e i18n (`ES / EN`)
-
-* **Landing Editorial Bilingüe (`/`) + Camuflaje Opcional (`/vault/settings`):** `/` detecta automáticamente el idioma del navegador (`es*` → Español por defecto; otros idiomas → Inglés por defecto) con selector manual `ES | EN` en toda la app. Desde `/vault/settings`, cada usuario puede activar `NONE`, `CLIMA_SANTIAGO` (Open-Meteo en vivo) o `CALCULADORA`.
-* **Líneas de Emergencia Regionales (`CL / Global`):** Acceso en 1 toque a `1455` (SernamEG), `133` (Carabineros), `134` (PDI) y `149` (Fono Familia) en Chile, o preset Global (`911`, `112`, `988`, `116006`) con selector `CL | Global`.
-* **Salida Rápida (`Quick Exit`):** Botón flotante y tecla `Escape` limpian la sesión en memoria y redirigen con `window.location.replace('https://www.meteochile.gob.cl/')`.
-* **PIN Normal vs. PIN de Coacción (`DURESS`):** Almacenados únicamente como hash `scrypt`. El PIN de coacción simula una pantalla inofensiva mientras dispara silenciosamente `trigger-emergency` en modo `REAL` (`isDuress: true`).
-* **WhatsApp Híbrido (`/vault/circle` & `/invite`):**
-  * **Invitaciones 1-toque `wa.me`** con mensaje neutro/seguro.
-  * **Teléfonos Zero-Plaintext** cifrados en servidor con **AES-256-GCM** (`phoneCiphertext`, `phoneHash`, `phoneMasked`).
-  * **Despacho silencioso** vía **Meta WhatsApp Cloud API** (o modo `fallback` verificable) ante eventos `REAL`, `DURESS` o expiración de **Acompáñame**.
-* **Páginas Legales Públicas:** [`/privacy`](https://cifrate-nu.vercel.app/privacy) y [`/terms`](https://cifrate-nu.vercel.app/terms) bilingües (`ES / EN`) detallando la arquitectura Zero-Plaintext (Ley 19.628 / 21.719 Chile y GDPR).
-
----
-
-## 3. Bóveda Forense Avanzada, Descifrado Pericial y `/verify`
-
-* **Captura en RAM (`/vault/evidence`):** Grabación de audio 1 toque con temporizador `MM:SS`, cámara nativa (`saveToGallery: false` en Android) y **Bitácora de Incidentes E2EE** con GPS aproximado opcional.
-* **Persistencia E2EE Híbrida (`BYTEA` en PostgreSQL):** Los blobs `.enc` (hasta `8 MB`) se guardan cifrados en PostgreSQL (`encryptedBlob`) para sobrevivir reinicios en Render, con descarga verificada vía `GET /api/evidence/:id/blob`.
-* **Descifrado Pericial Local (100% en RAM):** Herramienta integrada en `/vault/evidence` que carga el `.json` de certificado y el `.enc` (de la bóveda o disco local) y descifra audio, foto o bitácora directamente en el navegador, con botón **Limpiar de RAM**.
-* **Certificados Periciales (PDF + JSON) y Verificador `/verify`:** Exportación lista para peritaje (ref. Ley 21.675 Chile) y validación pública Zero-Knowledge por `SHA-256`, `Merkle Root`, `.json` o `.enc` local sin subir el archivo.
-
----
-
-## 4. Estructura del Monorepo
+## 3. Estructura del monorepo
 
 ```text
 Cifrate/
-├── .github/workflows/ci.yml        # CI automático (shared, prisma, typecheck, tests, build:web)
-├── packages/shared/                # DTOs compartidos y líneas de emergencia (CL + Global)
-├── apps/api/                       # Backend Fastify (Node ESM) + Prisma + T3Gateway + Watchdog + WhatsApp
-│   ├── Dockerfile                  # Imagen multi-stage Debian slim (Prisma + WASM T3N)
-│   ├── prisma/schema.prisma        # Modelos Zero-Plaintext (User, Space*, PushSubscription, EvidenceRecord)
-│   ├── src/routes/push.ts          # Notificaciones Web Push discretas vía VAPID
-│   └── src/lib/crypto.test.ts      # Suite de tests unitarios/integración (node:test)
-├── apps/web/                       # Next.js App Router (output: 'export') + PWA + Capacitor 7 Android
-│   ├── src/app/vault/spaces/       # Ecosistema Multi-Espacio (5 plantillas incl. ENTERPRISE) + QR offline
-│   ├── src/app/vault/credentials/  # Wallet de Verifiable Credentials con QR verificable en T3N
-│   ├── src/app/join/               # Onboarding grupal por enlace/QR (/join?code=...)
-│   ├── src/app/verify/             # Verificador público Zero-Knowledge (Sellos TEE + VCs / Space DIDs)
-│   ├── src/app/vault/drill/        # Simulacro Guiado de 2 minutos (/vault/drill)
-│   ├── src/app/privacy & terms/    # Páginas legales bilingües (/privacy y /terms)
-│   └── android/                    # Proyecto Android Gradle (cifrate-v3.2-debug.apk)
-├── contracts/cifrate-safety-tee/   # Contrato Rust WASM (wasm32-wasip2) para enclave T3N
-├── docker-compose.yml              # PostgreSQL 16 local (puerto 5433)
-└── render.yaml                     # Blueprint de despliegue público (DB + API Docker + Web Static)
+├── apps/
+│   ├── api/                      # Backend Fastify 5 (Node ESM, TypeScript) + Prisma + T3N SDK
+│   │   ├── prisma/schema.prisma  # Esquema PostgreSQL (User, TrustedContact, Space*, EvidenceRecord, T3TelemetryLog, etc.)
+│   │   └── src/
+│   │       ├── config/env.ts     # Validación estricta de variables de entorno con Zod
+│   │       ├── guardian/         # Motor Guardian AI, Sandbox 1-clic y tests unitarios
+│   │       ├── jobs/             # Watchdog de trayectos (journey-watchdog.ts)
+│   │       ├── lib/              # Criptografía, Prisma, auth JWT, Google OIDC, Push VAPID y WhatsApp Cloud API
+│   │       ├── routes/           # Endpoints REST (auth, circle, emergency, evidence, guardian, health, journeys, metrics, push, spaces)
+│   │       └── t3/               # Gateway Terminal 3 (live / mock) y servicio tipado T3nKvService
+│   └── web/                      # Frontend Next.js 15 (App Router, static export) + Tailwind + PWA + Capacitor 7 Android
+│       └── src/
+│           ├── app/              # Páginas (/, /vault/*, /invite, /join, /verify, /privacy, /terms)
+│           ├── components/       # QuickExitBar, SpaceAlertsPanel, VaultNav, HoldToTriggerButton, fachadas de camuflaje, etc.
+│           └── lib/              # api-client, web-crypto, quick-exit, session, i18n, web-push, native-bridge
+├── packages/
+│   └── shared/                   # Paquete @cifrate/shared: tipos DTO, esquemas y validadores T3N KV, presets Space Alerts y líneas de emergencia
+├── contracts/
+│   └── cifrate-safety-tee/       # Contrato Rust WASM para el enclave Terminal 3
+├── docs/
+│   ├── ARCHITECTURE.md           # Arquitectura, diagrama Mermaid, módulos clave y tabla de endpoints
+│   └── FEATURES.md               # Recorrido funcional paso a paso y checklist de pruebas manuales
+├── docker-compose.yml            # PostgreSQL 16 local (puerto 5433)
+└── package.json                  # Workspaces y scripts raíz del monorepo
 ```
 
 ---
 
-## 5. Ejecución Local y Tests (Desarrollo)
+## 4. Requisitos y variables de entorno
 
-```powershell
+### Requisitos previos
+
+- **Node.js** 20+ y **npm** (workspaces).
+- **PostgreSQL 16** (incluido vía Docker en `docker-compose.yml` en el puerto `5433`, o instancia externa).
+- *(Opcional)* Credenciales de **Terminal 3 (`T3N`)** para operar con `T3_MODE="live"`; en local puede ejecutarse con `T3_MODE="mock"` sin claves externas.
+
+### Variables de entorno — Backend (`apps/api/.env`)
+
+Basado en `apps/api/src/config/env.ts` y `apps/api/.env.example` (nunca subir valores secretos al repositorio):
+
+| Variable | Obligatoria | Descripción |
+| :--- | :--- | :--- |
+| `PORT` | No (default `4000`) | Puerto HTTP del servidor Fastify. |
+| `NODE_ENV` | No (default `development`) | Entorno (`development`, `test`, `production`). |
+| `DATABASE_URL` | **Sí** | Cadena de conexión PostgreSQL para Prisma. |
+| `JWT_SECRET` | **Sí** (mín. 32 chars) | Secreto para firma y verificación de tokens JWT de sesión. |
+| `CORS_ORIGIN` | No (default `http://localhost:3000`) | Lista separada por comas de orígenes CORS permitidos. |
+| `T3_MODE` | No (default `mock`) | Modo del gateway Terminal 3 (`mock` o `live`). |
+| `T3_ENV` | No (default `testnet`) | Red T3N (`sandbox`, `testnet`, `production`). |
+| `T3N_API_KEY` | **Sí si `T3_MODE=live`** | API Key de Terminal 3. |
+| `T3N_TENANT_PRIVATE_KEY` | Opcional (`live`) | Llave privada del tenant en T3N. |
+| `T3N_AGENT_API_KEY` | Opcional (`live`) | API Key stateless del agente delegado en T3N. |
+| `T3N_CONTRACT_ID` | Opcional (`live`) | Identificador del contrato WASM desplegado en T3N. |
+| `GOOGLE_CLIENT_ID` | Opcional | Client ID OIDC para inicio de sesión y vinculación con Google. |
+| `CONTACT_ENCRYPTION_KEY` | Opcional | Llave para cifrado AES-256-GCM de teléfonos de guardianas. |
+| `WHATSAPP_MODE` | No (default `auto`) | Modo de envío WhatsApp (`auto`, `cloud`, `fallback`). |
+| `WHATSAPP_PHONE_NUMBER_ID` | Opcional (`cloud`) | Phone Number ID de Meta WhatsApp Cloud API. |
+| `WHATSAPP_ACCESS_TOKEN` | Opcional (`cloud`) | Token de acceso de Meta WhatsApp Cloud API. |
+| `WHATSAPP_API_VERSION` | No (default `v21.0`) | Versión de Meta Graph API. |
+| `WHATSAPP_TEMPLATE_NAME` | Opcional (`cloud`) | Nombre de la plantilla aprobada en Meta (si se omite, envía texto plano). |
+| `WHATSAPP_TEMPLATE_LANG` | No (default `es`) | Código de idioma principal para la plantilla de WhatsApp *(ver nota en configuración)*. |
+| `EVIDENCE_STORAGE_DIR` | No (default `./.evidence_blobs`) | Directorio local para respaldo cifrado de blobs de evidencia. |
+| `VAPID_PUBLIC_KEY` | Opcional | Llave pública VAPID para notificaciones Web Push. |
+| `VAPID_PRIVATE_KEY` | Opcional | Llave privada VAPID para notificaciones Web Push. |
+| `VAPID_SUBJECT` | No (default `mailto:seguridad@cifrate.app`) | Identificador `mailto:` o URL del emisor VAPID. |
+
+### Variables de entorno — Frontend (`apps/web/.env.local`)
+
+Basado en `apps/web/.env.example` y referencias en `apps/web/src`:
+
+| Variable | Obligatoria | Descripción |
+| :--- | :--- | :--- |
+| `NEXT_PUBLIC_API_URL` | No (default local) | URL base del backend `@cifrate/api` (ej. `http://localhost:4000`). |
+| `NEXT_PUBLIC_QUICK_EXIT_URL` | No | URL de redirección para Quick Exit (default en `@cifrate/shared`: `https://www.meteochile.gob.cl/`). |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Opcional | Client ID público de Google Identity Services. |
+| `NEXT_PUBLIC_APP_FACADE_NAME` | Opcional | Definida en `apps/web/.env.example` como referencia de fachada. |
+
+---
+
+## 5. Guía rápida para correr en local
+
+```bash
 # 1. Instalar dependencias de todos los workspaces
 npm install
 
-# 2. Levantar PostgreSQL local
+# 2. Levantar PostgreSQL local (Docker, puerto 5433)
 npm run db:up
 
-# 3. Configurar variables de entorno
-copy apps\api\.env.example apps\api\.env
-copy apps\web\.env.example apps\web\.env.local
+# 3. Copiar plantillas de variables de entorno y completar DATABASE_URL / JWT_SECRET
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
 
-# 4. Compilar paquete compartido, generar cliente Prisma y aplicar migraciones
+# 4. Compilar el paquete compartido (@cifrate/shared)
 npm run build:shared
+
+# 5. Generar cliente Prisma y sincronizar la base de datos
 npm run db:generate
+# Opción A (aplicar migraciones existentes):
 npm run db:migrate
+# Opción B (push directo del schema en desarrollo):
+npx prisma db push --schema=apps/api/prisma/schema.prisma
 
-# 5. Ejecutar validaciones, tests y build web
-npm run typecheck
-npm test
-npm run build:web
-
-# 6. Levantar API (:4000) y Web (:3000) en paralelo
+# 6. Iniciar API (http://localhost:4000) y Web (http://localhost:3000) en paralelo
 npm run dev
 ```
 
----
+### Comandos útiles de verificación
 
-## 6. Guía Rápida para Evaluadores / Jueces (DoraHacks)
-
-1. **Onboarding & Simulacro Guiado (`/vault/drill`):** Entra desde `/` creando un `did:t3n` (o con Google OIDC) y ejecuta el **Simulacro Guiado de 2 min** (4 pasos en modo `SIMULATION` sin disparar alertas reales).
-2. **Ecosistema Multi-Espacio + Admin `OWNER` + Wallet VC (`/vault/spaces` → `/join` → `/vault/credentials`):** Crea un espacio **Familia**, **Vecinos**, **Club/DAO** o **Empresas / Cumplimiento** (con denuncias confidenciales `WHISTLEBLOW`, bandeja de estados `RECEIVED`/`IN_REVIEW`/`RESOLVED` sellada en TEE, buscador de miembros y panel **Administrar Espacio** para `OWNER`), genera un **QR grupal**, únete creando cuenta opcional en 1 paso desde `/join` y valida cualquier VC o `spaceDidT3n` en **`/verify?tab=credential`**.
-3. **Círculo de Protección + WhatsApp (`/vault/circle` → `/invite`):** Invita guardianas con enlace 1-toque `wa.me` y teléfono cifrado AES-256-GCM.
-4. **Acompáñame & PIN de Coacción (`/vault/journey`):** Prueba cerrar un trayecto con PIN normal vs. PIN de coacción (`DURESS`) y revisa el escalamiento automático del *watchdog* (`journey-watchdog.ts`).
-5. **Bóveda Forense + Descifrado RAM + `/verify`:** Registra una bitácora o audio en RAM (`/vault/evidence`), exporta **PDF / JSON**, descárgalo en `.enc`, descífralo en RAM y compruébalo en **`/verify`**.
-6. **Dashboard de Tracción (`/vault/impact`) y Web Push (`/vault/settings`):** Audita en vivo `did:t3n` únicos (incluyendo `spaceDidsCount`), Espacios, invocaciones, saldo T3N y activa notificaciones Push discretas vía VAPID.
-
----
-
-## 7. Móvil: iPhone (iOS PWA) y APK Android (`Capacitor 7`)
-
-* **iPhone (Safari PWA):** Abre `https://cifrate-nu.vercel.app` → *Compartir* → *Agregar a inicio* (sin historial en App Store; incluye soporte Web Push PWA en iOS 16.4+).
-* **Android APK (`cifrate-v3.2-debug.apk`):** `10,284,931` bytes · `SHA-256`: `BE7B74A56E3467E42A3AD5E47CA10F3ECC8CA3C8328071E73C79BAF8FDA8D625`. Integra `@capacitor/camera` (`saveToGallery: false`), `@capacitor/geolocation` y `@capacitor/haptics`.
-
-```powershell
-$env:NEXT_PUBLIC_API_URL = "https://cifrate-api.onrender.com"
-npm run build:apk-prep
-
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-cd apps\web\android
-.\gradlew.bat assembleDebug --no-daemon
+```bash
+npm run typecheck   # Validación TypeScript en @cifrate/shared, @cifrate/api y @cifrate/web
+npm test            # Tests unitarios de criptografía y Guardian AI (apps/api)
+npm run build:web   # Build de exportación estática Next.js
 ```
 
 ---
 
-## 8. Roadmap Próxima Etapa (Bloque 5.4 — Activación Comercial WhatsApp Live)
+## 6. Documentación detallada
 
-* **Meta WhatsApp Cloud API Live (Producción abierta):** activación con eSIM prepago chilena (`+56 9`) dedicada, aprobación de plantilla oficial `cifrate_alerta_emergencia`, token permanente de System User en Meta Business y cambio de estado de la App de Meta a **Live / En producción**.
-* **Publicación Release `v3.1.0` en GitHub:** adjuntar `cifrate-v3.1-debug.apk` al Release `v3.1.0` en GitHub y activar las variables `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en Render.
+- **[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md):** diagrama Mermaid completo, diseño de T3N KV (`did:t3n`), motor Guardian AI, coexistencia con Space Alerts, telemetría TEE y catálogo completo de endpoints REST.
+- **[`docs/FEATURES.md`](./docs/FEATURES.md):** recorrido funcional paso a paso (usuaria, backend/TEE y destinatarios) y checklist de pruebas manuales para validar el sistema en local o producción.
